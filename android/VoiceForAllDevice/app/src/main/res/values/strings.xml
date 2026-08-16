@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Voice For All Device</string>
+    <string name="title_app">VOICE FOR ALL</string>
+    <string name="subtitle_app">Device Controller</string>
+    <string name="label_device">DEVICE</string>
+    <string name="label_ip">DEVICE IP</string>
+    <string name="label_port">SERVER PORT</string>
+    <string name="label_server_status">SERVER STATUS</string>
+    <string name="label_server_url">ENDPOINT URL</string>
+    <string name="btn_test_server">TEST SERVER (GET /api/status)</string>
+    <string name="btn_refresh_network">REFRESH NETWORK IP</string>
+    <string name="label_flashlight_section">FLASHLIGHT CONTROL</string>
+    <string name="label_flashlight_stage2_note">Flashlight control endpoints will be activated in Stage 2</string>
+</resources>

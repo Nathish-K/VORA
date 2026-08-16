@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#00E5FF</color>
+    <color name="primary_dark">#00B0FF</color>
+    <color name="accent">#00E676</color>
+    <color name="background_dark">#0A0F18</color>
+    <color name="card_background">#121C2B</color>
+    <color name="card_stroke">#1E2C3F</color>
+    <color name="text_primary">#F0F6FC</color>
+    <color name="text_secondary">#8B949E</color>
+    <color name="status_online">#00E676</color>
+    <color name="status_offline">#FF5252</color>
+    <color name="button_background">#1E293B</color>
+    <color name="button_text">#00E5FF</color>
+</resources>

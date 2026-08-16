@@ -1,0 +1,181 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --color-bg: #03070a;
+    --cyan-primary: #00f2fe;
+    --cyan-secondary: #4facfe;
+    --teal-hud: #04d9ff;
+    --teal-dim: #06404d;
+    --teal-glow: rgba(0, 242, 254, 0.5);
+    --teal-subtle: rgba(4, 217, 255, 0.08);
+  }
+
+  body {
+    background-color: var(--color-bg);
+    font-family: 'Inter', sans-serif;
+    color: #e2e8f0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+}
+
+.font-orbitron {
+  font-family: 'Orbitron', monospace, sans-serif;
+}
+
+.font-rajdhani {
+  font-family: 'Rajdhani', sans-serif;
+}
+
+.font-inter {
+  font-family: 'Inter', sans-serif;
+}
+
+/* Futuristic Scanline Effect */
+.scanlines {
+  background: linear-gradient(
+    to bottom,
+    rgba(255,255,255,0),
+    rgba(255,255,255,0) 50%,
+    rgba(0, 242, 254, 0.02) 50%,
+    rgba(0, 242, 254, 0.02)
+  );
+  background-size: 100% 4px;
+}
+
+/* Vignette Backdrop */
+.vignette {
+  background: radial-gradient(circle at center, rgba(3, 20, 28, 0.4) 0%, rgba(3, 7, 10, 0.95) 75%, #03070a 100%);
+}
+
+/* Custom Holographic Glow Classes */
+.glow-cyan-sm {
+  filter: drop-shadow(0 0 8px rgba(0, 242, 254, 0.45));
+}
+
+.glow-cyan-md {
+  filter: drop-shadow(0 0 16px rgba(0, 242, 254, 0.65));
+}
+
+.glow-cyan-lg {
+  filter: drop-shadow(0 0 28px rgba(0, 242, 254, 0.85));
+}
+
+.glow-box-cyan {
+  box-shadow: 0 0 20px rgba(0, 242, 254, 0.15), inset 0 0 20px rgba(0, 242, 254, 0.08);
+}
+
+.glow-box-cyan-active {
+  box-shadow: 0 0 35px rgba(0, 242, 254, 0.35), inset 0 0 25px rgba(0, 242, 254, 0.15);
+}
+
+/* HUD Rotation & Pulse Keyframes */
+@keyframes hud-spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes hud-spin-reverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes hud-pulse-glow {
+  0%, 100% {
+    opacity: 0.6;
+    transform: scale(1);
+    filter: drop-shadow(0 0 10px rgba(0, 242, 254, 0.3));
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.03);
+    filter: drop-shadow(0 0 25px rgba(0, 242, 254, 0.7));
+  }
+}
+
+@keyframes radar-sweep {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes scan-vertical {
+  0% { top: 0%; opacity: 0; }
+  15% { opacity: 0.8; }
+  85% { opacity: 0.8; }
+  100% { top: 100%; opacity: 0; }
+}
+
+.animate-hud-spin-slow {
+  animation: hud-spin-slow 24s linear infinite;
+}
+
+.animate-hud-spin-medium {
+  animation: hud-spin-slow 12s linear infinite;
+}
+
+.animate-hud-spin-fast {
+  animation: hud-spin-slow 4s linear infinite;
+}
+
+.animate-hud-spin-reverse-slow {
+  animation: hud-spin-reverse 30s linear infinite;
+}
+
+.animate-hud-spin-reverse-fast {
+  animation: hud-spin-reverse 6s linear infinite;
+}
+
+.animate-hud-pulse {
+  animation: hud-pulse-glow 3s ease-in-out infinite;
+}
+
+.animate-radar {
+  animation: radar-sweep 4s linear infinite;
+}
+
+.animate-scan-vertical {
+  animation: scan-vertical 2.5s ease-in-out infinite;
+}
+
+/* Glassmorphism Panels */
+.hud-panel {
+  background: rgba(4, 19, 28, 0.65);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(0, 242, 254, 0.22);
+}
+
+.hud-panel-subtle {
+  background: rgba(3, 12, 18, 0.5);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(0, 242, 254, 0.12);
+}
+
+/* Custom Scrollbar for transcriptions/answers */
+::-webkit-scrollbar {
+  width: 4px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(3, 7, 10, 0.5);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 242, 254, 0.3);
+  border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 242, 254, 0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
