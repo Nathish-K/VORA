@@ -121,3 +121,140 @@ class TestVoiceQAPipeline:
         result = pipeline.run_from_audio_file("non_existent_audio_12345.wav")
         assert result.success is False
         assert result.stage_failed == "file_validation"
+
+    @patch("app.speech.whisper_model.WhisperTranscriber.transcribe")
+    @patch("app.device.device_client.DeviceClient.send_command")
+    @patch("app.llm.client.LLMClient.answer_question")
+    def test_voice_command_open_spotify_stops_before_llm(self, mock_llm, mock_device, mock_whisper, dummy_wav_file):
+        """Voice command 'Open Spotify' produces structured command, sends to DeviceClient, and never calls LLM."""
+        mock_whisper.return_value = TranscriptionResult(
+            text="Open Spotify",
+            language="en",
+            inference_time_sec=0.4,
+            model_size="base.en",
+        )
+        mock_device.return_value = {
+            "success": True,
+            "status_code": 200,
+            "action": "open_app",
+            "app": "spotify",
+            "package": "com.spotify.music",
+        }
+
+        pipeline = VoiceQAPipeline()
+        result = pipeline.run_from_audio_file(dummy_wav_file)
+
+        assert result.success is True
+        assert result.raw_transcription == "Open Spotify"
+        assert result.command == {
+            "type": "command",
+            "action": "open_app",
+            "app": "spotify",
+        }
+        assert result.device_response == {
+            "success": True,
+            "status_code": 200,
+            "action": "open_app",
+            "app": "spotify",
+            "package": "com.spotify.music",
+        }
+        assert result.clean_question is None
+        assert result.answer is None
+        assert result.timings.whisper_time_sec >= 0.0
+        assert result.timings.command_interpretation_time_sec >= 0.0
+        assert result.timings.device_execution_time_sec >= 0.0
+        assert not mock_llm.called
+        mock_device.assert_called_once_with({"action": "open_app", "app": "spotify"})
+
+    @patch("app.speech.whisper_model.WhisperTranscriber.transcribe")
+    @patch("app.device.device_client.DeviceClient.send_command")
+    @patch("app.llm.client.LLMClient.answer_question")
+    def test_voice_command_flashlight_on_stops_before_llm(self, mock_llm, mock_device, mock_whisper, dummy_wav_file):
+        """Voice command 'Turn on the flashlight' sends command to Android without calling LLM."""
+        mock_whisper.return_value = TranscriptionResult(
+            text="Turn on the flashlight",
+            language="en",
+            inference_time_sec=0.3,
+            model_size="base.en",
+        )
+        mock_device.return_value = {
+            "success": True,
+            "status_code": 200,
+            "action": "flashlight_on",
+        }
+
+        pipeline = VoiceQAPipeline()
+        result = pipeline.run_from_audio_file(dummy_wav_file)
+
+        assert result.success is True
+        assert result.command == {
+            "type": "command",
+            "action": "flashlight_on",
+        }
+        assert result.device_response["success"] is True
+        assert result.answer is None
+        assert not mock_llm.called
+        mock_device.assert_called_once_with({"action": "flashlight_on"})
+
+    @patch("app.speech.whisper_model.WhisperTranscriber.transcribe")
+    @patch("app.device.device_client.DeviceClient.send_command")
+    @patch("app.llm.client.LLMClient.answer_question")
+    def test_voice_command_torch_off_stops_before_llm(self, mock_llm, mock_device, mock_whisper, dummy_wav_file):
+        """Voice command 'Turn the torch off' sends command to Android without calling LLM."""
+        mock_whisper.return_value = TranscriptionResult(
+            text="Turn the torch off",
+            language="en",
+            inference_time_sec=0.3,
+            model_size="base.en",
+        )
+        mock_device.return_value = {
+            "success": True,
+            "status_code": 200,
+            "action": "flashlight_off",
+        }
+
+        pipeline = VoiceQAPipeline()
+        result = pipeline.run_from_audio_file(dummy_wav_file)
+
+        assert result.success is True
+        assert result.command == {
+            "type": "command",
+            "action": "flashlight_off",
+        }
+        assert result.device_response["success"] is True
+        assert result.answer is None
+        assert not mock_llm.called
+        mock_device.assert_called_once_with({"action": "flashlight_off"})
+
+    @patch("app.speech.whisper_model.WhisperTranscriber.transcribe")
+    @patch("app.device.device_client.DeviceClient.send_command")
+    @patch("app.llm.client.LLMClient.answer_question")
+    def test_voice_question_does_not_contact_device(self, mock_llm, mock_device, mock_whisper, dummy_wav_file):
+        """Voice question proceeds to Gemini LLM and NEVER sends request to Android."""
+        mock_whisper.return_value = TranscriptionResult(
+            text="What is machine learning?",
+            language="en",
+            inference_time_sec=0.3,
+            model_size="base.en",
+        )
+        mock_llm.return_value = LLMResponse(
+            success=True,
+            answer="Machine learning is a field of AI.",
+            model="gemini-3.6-flash",
+            latency_seconds=1.0,
+        )
+
+        pipeline = VoiceQAPipeline()
+        result = pipeline.run_from_audio_file(dummy_wav_file)
+
+        assert result.success is True
+        assert result.command == {
+            "type": "question",
+            "text": "What is machine learning?",
+        }
+        assert result.clean_question == "What is machine learning?"
+        assert result.answer == "Machine learning is a field of AI."
+        assert mock_llm.called
+        assert not mock_device.called
+
+

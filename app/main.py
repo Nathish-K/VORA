@@ -99,6 +99,10 @@ def run_voice_qa_session() -> None:
             print("[*] Removing background noise...")
         elif stage_name == "transcription":
             print("[*] Transcribing speech with Whisper...")
+        elif stage_name == "command_interpretation":
+            print("[*] Interpreting intent with Command Interpreter...")
+        elif stage_name == "device_execution":
+            print("[*] Sending command to Android...")
         elif stage_name == "question_processing":
             print("[*] Processing and validating question...")
         elif stage_name == "llm_answering":
@@ -115,18 +119,50 @@ def run_voice_qa_session() -> None:
     if result.raw_transcription is not None:
         print(f"Transcription:\n\"{result.raw_transcription}\"\n")
 
-    if result.clean_question is not None:
-        print(f"Question:\n\"{result.clean_question}\"\n")
+    if result.command:
+        import json
+        print(f"Command Interpretation:\n{json.dumps(result.command, indent=4)}\n")
 
-    if result.success and result.answer:
-        print("=" * 60)
-        print(f"Answer (Model: {result.model_used}):")
-        print(result.answer)
-        print("=" * 60)
+    if result.command and result.command.get("type") == "command":
+        action = result.command.get("action", "")
+        app_name = result.command.get("app", "")
+        print("[COMMAND DETECTED]")
+        print(f"Action: {action}")
+        if app_name:
+            print(f"App: {app_name}")
+
+        print("\nSending command to Android...")
+        dev_res = result.device_response or {}
+        if dev_res.get("success"):
+            print("Android response:")
+            print("SUCCESS\n")
+            if action == "open_app":
+                print(f"{app_name.capitalize()} launched successfully.")
+            elif action == "flashlight_on":
+                print("Flashlight turned ON.")
+            elif action == "flashlight_off":
+                print("Flashlight turned OFF.")
+        else:
+            print("Android response:")
+            print("FAILED")
+            err = dev_res.get("error", "Unknown error")
+            print(f"[!] {err}")
+    elif result.clean_question is not None:
+        print(f"Question:\n\"{result.clean_question}\"\n")
+        if result.success and result.answer:
+            print("=" * 60)
+            print(f"Answer (Model: {result.model_used}):")
+            print(result.answer)
+            print("=" * 60)
+        else:
+            print("[X] Pipeline Failed:")
+            print(f"Stage : {result.stage_failed}")
+            print(f"Reason: {result.error_message}")
     else:
-        print("[X] Pipeline Failed:")
-        print(f"Stage : {result.stage_failed}")
-        print(f"Reason: {result.error_message}")
+        if not result.success:
+            print("[X] Pipeline Failed:")
+            print(f"Stage : {result.stage_failed}")
+            print(f"Reason: {result.error_message}")
 
     print("\n" + result.timings.summary())
     if result.raw_audio_path:
@@ -136,19 +172,56 @@ def run_voice_qa_session() -> None:
 
 
 def run_text_qa_session() -> None:
-    """Executes a typed text question through Question Processor and LLM."""
+    """Executes a typed text question or command through the pipeline."""
     print("\n" + "=" * 60)
     print("             TEXT Q&A INTERACTION")
     print("=" * 60)
-    q = input("\nEnter your question: ").strip()
+    q = input("\nEnter your question or command: ").strip()
     if not q:
-        print("[!] Empty question provided.")
+        print("[!] Empty input provided.")
         return
 
+    from app.device.device_client import DeviceClient
+    from app.nlp import CommandInterpreter
     from app.question.processor import process_question
+    import json
+
+    interpreter = CommandInterpreter()
+    interpretation = interpreter.interpret(q)
+    print(f"\nCommand Interpretation:\n{json.dumps(interpretation, indent=4)}\n")
+
+    if interpretation.get("type") == "command":
+        action = interpretation.get("action", "")
+        app_name = interpretation.get("app", "")
+        print("[COMMAND DETECTED]")
+        print(f"Action: {action}")
+        if app_name:
+            print(f"App: {app_name}")
+
+        print("\nSending command to Android...")
+        client = DeviceClient()
+        device_cmd = {k: v for k, v in interpretation.items() if k not in ("type", "text")}
+        dev_res = client.send_command(device_cmd)
+
+        if dev_res.get("success"):
+            print("Android response:")
+            print("SUCCESS\n")
+            if action == "open_app":
+                print(f"{app_name.capitalize()} launched successfully.")
+            elif action == "flashlight_on":
+                print("Flashlight turned ON.")
+            elif action == "flashlight_off":
+                print("Flashlight turned OFF.")
+        else:
+            print("Android response:")
+            print("FAILED")
+            err = dev_res.get("error", "Unknown error")
+            print(f"[!] {err}")
+        return
+
 
     qp_res = process_question(q)
-    print(f"\nProcessed Question: \"{qp_res.question}\"")
+    print(f"Processed Question: \"{qp_res.question}\"")
     if not qp_res.valid:
         print(f"[X] Invalid Question: {qp_res.reason}")
         return
@@ -162,6 +235,7 @@ def run_text_qa_session() -> None:
         print("=" * 60)
     else:
         print(f"[X] LLM Error: {llm_res.error}")
+
 
 
 def run_diagnostics_level1_to_4() -> None:

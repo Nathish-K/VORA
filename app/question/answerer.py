@@ -15,7 +15,9 @@ from typing import Optional, Union
 
 from app.audio.noise_reducer import NoiseReducer
 from app.audio.recorder import AudioRecorder
+from app.device.device_client import DeviceClient
 from app.llm.client import LLMClient, LLMResponse, answer_question
+from app.nlp.command_interpreter import CommandInterpreter
 from app.question.processor import QuestionResult, process_question
 from app.speech.whisper_model import WhisperTranscriber
 
@@ -26,30 +28,39 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 
 @dataclass
 class PipelineStageTiming:
-    """Detailed latency measurement for each stage of the voice Q&A pipeline."""
+    """Detailed latency measurement for each stage of the voice pipeline."""
 
     recording_time_sec: float = 0.0
     noise_reduction_time_sec: float = 0.0
     whisper_time_sec: float = 0.0
+    command_interpretation_time_sec: float = 0.0
+    device_execution_time_sec: float = 0.0
     question_processing_time_sec: float = 0.0
     llm_time_sec: float = 0.0
     total_pipeline_time_sec: float = 0.0
 
     def summary(self) -> str:
         """Format timings into a clean summary table."""
-        return (
-            "========================================\n"
-            "PERFORMANCE\n"
-            "========================================\n"
-            f"Recording:          {self.recording_time_sec:.2f} sec\n"
-            f"Noise Reduction:    {self.noise_reduction_time_sec:.2f} sec\n"
-            f"Whisper:            {self.whisper_time_sec:.2f} sec\n"
-            f"Question Processing:{self.question_processing_time_sec:.2f} sec\n"
-            f"LLM:                {self.llm_time_sec:.2f} sec\n"
-            "----------------------------------------\n"
-            f"Total:              {self.total_pipeline_time_sec:.2f} sec\n"
-            "========================================"
-        )
+        lines = [
+            "========================================",
+            "PERFORMANCE",
+            "========================================",
+            f"Recording:          {self.recording_time_sec:.2f} sec",
+            f"Noise Reduction:    {self.noise_reduction_time_sec:.2f} sec",
+            f"Whisper:            {self.whisper_time_sec:.2f} sec",
+            f"Command Interpreter:{self.command_interpretation_time_sec:.2f} sec",
+        ]
+        if self.device_execution_time_sec > 0:
+            lines.append(f"Device Execution:   {self.device_execution_time_sec:.2f} sec")
+        if self.question_processing_time_sec > 0 or self.llm_time_sec > 0:
+            lines.append(f"Question Processing:{self.question_processing_time_sec:.2f} sec")
+            lines.append(f"LLM:                {self.llm_time_sec:.2f} sec")
+        lines.extend([
+            "----------------------------------------",
+            f"Total:              {self.total_pipeline_time_sec:.2f} sec",
+            "========================================",
+        ])
+        return "\n".join(lines)
 
 
 @dataclass
@@ -63,22 +74,27 @@ class VoiceQAResult:
     cleaned_audio_path: Optional[Path] = None
     raw_transcription: Optional[str] = None
     clean_question: Optional[str] = None
+    command: Optional[dict[str, Any]] = None
+    device_response: Optional[dict[str, Any]] = None
     answer: Optional[str] = None
     model_used: Optional[str] = None
     timings: PipelineStageTiming = field(default_factory=PipelineStageTiming)
 
 
 class VoiceQAPipeline:
-    """Orchestrator for the Voice-to-LLM Question Answering pipeline."""
+    """Orchestrator for the Voice-to-LLM and Voice-to-Command pipeline."""
 
     def __init__(
         self,
         whisper_model_size: str = "base.en",
         noise_prop_decrease: float = 0.20,
+        android_base_url: Optional[str] = None,
     ) -> None:
         self.recorder = AudioRecorder(sample_rate=16000, channels=1, dtype="int16")
         self.reducer = NoiseReducer(prop_decrease=noise_prop_decrease, noise_profile_duration_sec=1.0)
         self.transcriber = WhisperTranscriber(model_size=whisper_model_size)
+        self.interpreter = CommandInterpreter()
+        self.device_client = DeviceClient(base_url=android_base_url)
         self.llm_client = LLMClient()
 
     def run_from_microphone(
@@ -172,7 +188,7 @@ class VoiceQAPipeline:
         total_start: float,
         on_stage_start: Optional[callable] = None,
     ) -> VoiceQAResult:
-        """Core pipeline orchestrating noise reduction, transcription, question processing, and LLM."""
+        """Core pipeline orchestrating noise reduction, transcription, command interpretation, and LLM."""
         target_audio_for_stt = raw_path
 
         # ----------------------------------------------------
@@ -233,7 +249,43 @@ class VoiceQAPipeline:
             )
 
         # ----------------------------------------------------
-        # STAGE 4: Question Processor (Normalization & Validation)
+        # STAGE 4: Command Interpretation & Device Execution (Phase 13.3)
+        # ----------------------------------------------------
+        if on_stage_start:
+            on_stage_start("command_interpretation", "Interpreting voice intent...")
+
+        ci_start = time.perf_counter()
+        command_res = self.interpreter.interpret(raw_transcription)
+        timings.command_interpretation_time_sec = round(time.perf_counter() - ci_start, 4)
+
+        # If a device command is identified, send it to the Android device and stop
+        if command_res.get("type") == "command":
+            device_cmd = {k: v for k, v in command_res.items() if k not in ("type", "text")}
+
+            if on_stage_start:
+                on_stage_start("device_execution", "Sending command to Android device...")
+
+            dev_start = time.perf_counter()
+            device_response = self.device_client.send_command(device_cmd)
+            timings.device_execution_time_sec = round(time.perf_counter() - dev_start, 4)
+            timings.total_pipeline_time_sec = round(time.perf_counter() - total_start, 2)
+
+            return VoiceQAResult(
+                success=True,
+                raw_audio_path=raw_path,
+                cleaned_audio_path=clean_path if use_noise_reduction else None,
+                raw_transcription=raw_transcription,
+                clean_question=None,
+                command=command_res,
+                device_response=device_response,
+                answer=None,
+                model_used=None,
+                timings=timings,
+            )
+
+
+        # ----------------------------------------------------
+        # STAGE 5: Question Processor (Normalization & Validation)
         # ----------------------------------------------------
         if on_stage_start:
             on_stage_start("question_processing", "Processing and validating question...")
@@ -251,13 +303,14 @@ class VoiceQAPipeline:
                 raw_audio_path=raw_path,
                 cleaned_audio_path=clean_path if use_noise_reduction else None,
                 raw_transcription=raw_transcription,
+                command=command_res,
                 timings=timings,
             )
 
         clean_question = q_result.question
 
         # ----------------------------------------------------
-        # STAGE 5: LLM API Question Answering
+        # STAGE 6: LLM API Question Answering
         # ----------------------------------------------------
         if on_stage_start:
             on_stage_start("llm_answering", "Generating answer with LLM...")
@@ -276,6 +329,7 @@ class VoiceQAPipeline:
                 cleaned_audio_path=clean_path if use_noise_reduction else None,
                 raw_transcription=raw_transcription,
                 clean_question=clean_question,
+                command=command_res,
                 model_used=llm_response.model,
                 timings=timings,
             )
@@ -287,10 +341,12 @@ class VoiceQAPipeline:
             cleaned_audio_path=clean_path if use_noise_reduction else None,
             raw_transcription=raw_transcription,
             clean_question=clean_question,
+            command=command_res,
             answer=llm_response.answer,
             model_used=llm_response.model,
             timings=timings,
         )
+
 
 
 def run_voice_qa(

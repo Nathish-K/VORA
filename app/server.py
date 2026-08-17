@@ -165,11 +165,15 @@ async def voice_qa_endpoint(
             "error": result.error_message,
             "raw_transcription": result.raw_transcription,
             "question": result.clean_question,
+            "command": result.command,
+            "device_response": result.device_response,
             "answer": None,
             "metrics": {
                 "recordingTime": f"{rec_time:.2f}s",
                 "noiseReductionTime": f"{result.timings.noise_reduction_time_sec:.2f}s",
                 "whisperTime": f"{result.timings.whisper_time_sec:.2f}s",
+                "commandInterpretationTime": f"{result.timings.command_interpretation_time_sec:.2f}s",
+                "deviceExecutionTime": f"{result.timings.device_execution_time_sec:.2f}s",
                 "questionProcessingTime": f"{result.timings.question_processing_time_sec:.2f}s",
                 "llmTime": f"{result.timings.llm_time_sec:.2f}s",
                 "totalTime": f"{result.timings.total_pipeline_time_sec:.2f}s",
@@ -180,17 +184,23 @@ async def voice_qa_endpoint(
         "success": True,
         "transcription": result.raw_transcription,
         "question": result.clean_question,
+        "command": result.command,
+        "device_response": result.device_response,
         "answer": result.answer,
         "model": result.model_used,
         "metrics": {
             "recordingTime": f"{rec_time:.2f}s",
             "noiseReductionTime": f"{result.timings.noise_reduction_time_sec:.2f}s",
             "whisperTime": f"{result.timings.whisper_time_sec:.2f}s",
+            "commandInterpretationTime": f"{result.timings.command_interpretation_time_sec:.2f}s",
+            "deviceExecutionTime": f"{result.timings.device_execution_time_sec:.2f}s",
             "questionProcessingTime": f"{result.timings.question_processing_time_sec:.2f}s",
             "llmTime": f"{result.timings.llm_time_sec:.2f}s",
             "totalTime": f"{result.timings.total_pipeline_time_sec:.2f}s",
         },
     }
+
+
 
 
 def start_server(host: str = "127.0.0.1", port: int = 8000):

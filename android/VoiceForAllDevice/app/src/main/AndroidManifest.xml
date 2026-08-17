@@ -16,8 +16,13 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
 
+    <!-- Stage 3: Overlay / Background Activity Transition Permission (Android 10+ / MIUI) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
     <!-- Stage 3: Package Visibility for App Launching -->
     <queries>
+        <package android:name="com.google.android.googlequicksearchbox" />
         <package android:name="com.spotify.music" />
         <package android:name="com.google.android.youtube" />
         <package android:name="com.android.chrome" />
