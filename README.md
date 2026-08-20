@@ -1,10 +1,10 @@
 # 🎙️ Voice for All (VORA) — Autonomous Voice Assistant & Device Controller
 
-**Voice for All** is an end-to-end multimodal voice assistant and local IoT/device controller. It combines high-fidelity audio signal processing, noise reduction, automatic speech recognition (Whisper ASR), local NLP intent classification, Large Language Model reasoning (Gemini / OpenAI), and real-time Android device control over a local Wi-Fi/Hotspot network.
+**Voice for All (VORA)** is an end-to-end multimodal voice assistant and local IoT/device controller. It combines high-fidelity audio signal capture, spectral noise reduction, automatic speech recognition (Whisper ASR), local NLP intent classification, Large Language Model reasoning (Gemini / OpenAI), and real-time Android device automation over local Wi-Fi / Hotspot networks using an embedded NanoHTTPD server and Foreground Service architecture.
 
 ---
 
-## 🌟 System Architecture
+## 🌟 Architecture Overview
 
 ```text
                                   🎙️ User Speech + Ambient Noise
@@ -26,7 +26,7 @@
                                (Cleaned Audio Transcription)
                                                 │
                                                 ▼
-                              Level 5: NLP Command Interpreter
+                               Level 5: NLP Command Interpreter
                                                 │
                      ┌──────────────────────────┴──────────────────────────┐
                      │                                                     │
@@ -34,18 +34,90 @@
                      │                                                     │
                      ▼                                                     ▼
      Level 8: Device HTTP Client                           Level 6: Question Processor
-  (Dispatches to Android Port 8080)                                        │
+  (Dispatches POST /api/command to 8080)                                  │
                      │                                                     ▼
                      ▼                                     Level 7: Gemini / LLM Client
-       📱 Redmi K50i Controller                                            │
-  (NanoHTTPD + Camera2 + App Launcher)                                     ▼
-         ┌───────────┴───────────┐                               💬 Answer Generation
-         │                       │                                         │
-         ▼                       ▼                                         ▼
-   🔦 Flashlight ON/OFF    🚀 App Launch                          🔊 Voice Response Audio
-                           (Spotify, YouTube,
-                            Google, Maps, etc.)
+       📱 Android Phone Controller                                         │
+  (VoiceForAllService + NanoHTTPD + Camera2)                               ▼
+         ┌───────────┼───────────┐                             💬 Answer Generation
+         │           │           │                                         │
+         ▼           ▼           ▼                                         ▼
+   🔦 Flashlight  🚀 App     🔍 Media & Web Search                     🔊 Response
+     ON / OFF     Launch      (Spotify, YouTube,                           Audio / HUD
+                   Engine       Google Search)
 ```
+
+---
+
+## 🛠️ Technology Stack
+
+### 1. 🐍 Python Backend Pipeline
+* **Core Runtime**: Python 3.11 / 3.14+
+* **REST & WebSocket API**: FastAPI, Uvicorn, Starlette TestClient
+* **Automatic Speech Recognition (ASR)**: OpenAI Whisper (`tiny.en`, `base.en`, `small.en`) with Levenshtein Word Error Rate (WER) evaluation
+* **Audio Signal Processing**: SoundDevice (16 kHz Mono WAV buffer capture), SciPy (Signal metrics, RMS, SNR estimation, Spectrogram generation), NumPy
+* **Noise Reduction**: Custom non-destructive Spectral Gating & stationary noise estimation
+* **LLM Reasoning**: Google Gemini API (`google-genai`), OpenAI API integration
+* **Testing & Quality Assurance**: Pytest (106+ passing unit and integration tests)
+
+### 2. 📱 Android Device Controller (`VoiceForAllDevice`)
+* **Language & Runtime**: Kotlin (JVM Target 17), Android SDK (Min API 24, Target SDK 35)
+* **Architecture**: Foreground Service (`VoiceForAllService`) with persistent status notification
+* **Embedded Web Server**: NanoHTTPD (`org.nanohttpd:nanohttpd:2.3.1`) listening on `0.0.0.0:8080`
+* **Network Management**: Dynamic `ConnectivityManager` & `NetworkCallback` IP detection for automatic network handoffs (Wi-Fi / Hotspot switching)
+* **Hardware Integration**: Camera2 API (`CameraManager.setTorchMode()`) for instant flashlight toggle
+* **App Launch & Search Engine**: Android Intent & Package Manager dispatcher with fallback resolution (`com.spotify.music`, `com.google.android.youtube`, `com.google.android.apps.maps`, `com.whatsapp`, `com.android.chrome`, `com.google.android.googlequicksearchbox`)
+
+### 3. 🌐 Frontend Dashboard & Web UI
+* **Framework**: React 18 + Vite
+* **Styling & Aesthetics**: Vanilla CSS with Cyberpunk / Holographic theme, Glassmorphism, Dynamic Micro-animations
+* **Visualizers**: Web Audio API Canvas Spectrogram & Real-time Waveform HUD
+* **Real-Time Data**: WebSocket streaming & REST API client hooks
+
+---
+
+## 🔄 System Workflows
+
+### 🎙️ Workflow 1: Voice Command Execution Flow
+1. **Audio Capture**: 16 kHz Mono WAV audio captured via microphone or web browser.
+2. **Noise Reduction**: Non-destructive Spectral Gating removes stationary background noise while preserving vocal harmonics.
+3. **Whisper STT**: OpenAI Whisper transcribes audio into clean text.
+4. **NLP Intent Classification**: Fast deterministic parser checks if the query matches a device action (`open_app`, `flashlight_on`, `flashlight_off`, `spotify_play`, `google_search`, `youtube_play`).
+5. **HTTP Dispatch**: Python `DeviceClient` dispatches a JSON command to the phone (`POST http://PHONE_IP:8080/api/command`).
+6. **Android Action**: `CommandRouter` routes to `FlashlightController`, `AppController`, or `SearchController`, launching the target application or toggling torch hardware.
+
+### 💬 Workflow 2: General Knowledge Question Answering Flow
+1. **Audio Capture & STT**: Voice input transcribed to text via Whisper.
+2. **Intent Parser**: Evaluates query as general knowledge (e.g., *"What is quantum computing?"*).
+3. **Question Normalization**: Cleans punctuation, handles contractions, removes conversational filler words.
+4. **LLM Synthesis**: Calls Google Gemini API (`gemini-3.5-flash-lite`) to generate concise answers.
+5. **Response Delivery**: Text and audio feedback returned to CLI or React Web HUD.
+
+### 💻 Workflow 3: Real-Time Cyberpunk Web Interface Flow
+1. **Browser Recording**: User clicks Record on the React UI.
+2. **WebSocket Stream**: Audio buffer streamed to FastAPI backend.
+3. **Canvas Visualization**: Real-time RMS energy visualizer and spectrogram render audio frequencies.
+4. **HUD Update**: Real-time status cards update with transcription, intent classification, and LLM output.
+
+### 📱 Workflow 4: Autonomous Android Foreground Service & Network Lifecycle
+1. **Service Startup**: `MainActivity` starts `VoiceForAllService` using `ContextCompat.startForegroundService()`.
+2. **Foreground Notification**: Displays persistent status notification (`VoiceForAll Device Controller`).
+3. **Socket Binding**: NanoHTTPD binds to `0.0.0.0:8080`, running independently of `MainActivity`.
+4. **Dynamic Network Detection**: `ConnectivityManager.NetworkCallback` automatically updates the displayed device IP whenever the phone switches Wi-Fi networks or mobile hotspots.
+
+---
+
+## 🌐 Unified Android API Specification (`POST /api/command`)
+
+| Endpoint | Method | Action | Required Payload | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `/api/status` | `GET` | *None* | *None* | Heartbeat & device status |
+| `/api/command` | `POST` | `flashlight_on` | `{"action":"flashlight_on"}` | Turns phone torch ON |
+| `/api/command` | `POST` | `flashlight_off` | `{"action":"flashlight_off"}` | Turns phone torch OFF |
+| `/api/command` | `POST` | `spotify_play` | `{"action":"spotify_play", "query":"Believer"}` | Opens Spotify pre-searched with query |
+| `/api/command` | `POST` | `google_search` | `{"action":"google_search", "query":"how to learn Python"}` | Launches Google web search in browser |
+| `/api/command` | `POST` | `youtube_play` | `{"action":"youtube_play", "query":"Python tutorial"}` | Launches YouTube app or browser fallback |
+| `/api/command` | `POST` | `open_app` | `{"action":"open_app", "app":"spotify"}` | Opens app by alias (`spotify`, `youtube`, `whatsapp`, `maps`, `chrome`, etc.) |
 
 ---
 
@@ -56,94 +128,62 @@ VoiceForAll/
 ├── android/
 │   └── VoiceForAllDevice/              # Standalone Android Application (Kotlin)
 │       ├── app/src/main/
-│       │   ├── AndroidManifest.xml     # Permissions, Cleartext & Package Visibility
+│       │   ├── AndroidManifest.xml     # Permissions, Foreground Service & Intent Queries
 │       │   ├── java/com/voiceforall/device/
-│       │   │   ├── MainActivity.kt     # Dashboard UI, Server Lifecycle, Loopback Test
+│       │   │   ├── MainActivity.kt     # Dashboard UI, NetworkCallback & Service Launcher
+│       │   │   ├── VoiceForAllService.kt # Foreground Service hosting NanoHTTPD
 │       │   │   ├── network/
 │       │   │   │   └── LocalHttpServer.kt  # NanoHTTPD Embedded Server (Port 8080)
 │       │   │   ├── device/
 │       │   │   │   ├── FlashlightController.kt # Camera2 Torch API Controller
 │       │   │   │   ├── AppController.kt        # App Alias & Package Resolution
+│       │   │   │   ├── SearchController.kt     # Spotify, YouTube & Google Intent Dispatcher
 │       │   │   │   ├── AppLauncher.kt          # Dynamic PackageManager Launch Engine
-│       │   │   │   └── CommandRouter.kt        # Unified Action Dispatcher
+│       │   │   │   └── CommandRouter.kt        # Unified Action Router & Input Validator
 │       │   │   └── utils/
-│       │   │       └── NetworkUtils.kt # Active Local IPv4 Displayer
+│       │   │       └── NetworkUtils.kt         # Dynamic IPv4 Detection & Interface Query
 │       │   └── res/layout/activity_main.xml
-│       └── build.gradle.kts
+│       ├── build_app.bat
+│       └── build.gradle
 │
 ├── app/
 │   ├── audio/
-│   │   ├── recorder.py                 # Level 1: SoundDevice 16 kHz capture
-│   │   ├── analyzer.py                 # Level 2: Signal metrics & Spectrograms
-│   │   └── noise_reducer.py            # Level 3: Non-destructive Spectral Gating
+│   │   ├── recorder.py                 # 16 kHz Mono WAV SoundDevice capture
+│   │   ├── analyzer.py                 # Signal metrics, RMS, SNR & Spectrograms
+│   │   └── noise_reducer.py            # Non-destructive Spectral Gating
 │   │
 │   ├── speech/
-│   │   └── whisper_model.py            # Level 4: OpenAI Whisper Transcriber & WER
+│   │   └── whisper_model.py            # OpenAI Whisper Transcriber & WER evaluation
 │   │
 │   ├── question/
-│   │   ├── processor.py                # Level 5: Question normalization & cleaning
-│   │   └── answerer.py                 # Level 5: Direct Q&A synthesis
+│   │   ├── processor.py                # Question normalization & sanitization
+│   │   └── answerer.py                 # Direct Q&A synthesis pipeline
 │   │
 │   ├── llm/
-│   │   └── client.py                   # Level 6: Google Gemini & OpenAI API Client
+│   │   └── client.py                   # Google Gemini & OpenAI API Client
 │   │
 │   ├── nlp/
-│   │   ├── command_interpreter.py      # Level 7: Fast deterministic intent parser
-│   │   ├── intent_definitions.py       # Intent enums & schemas
+│   │   ├── command_interpreter.py      # Sub-millisecond deterministic intent parser
+│   │   ├── intent_definitions.py       # Intent schemas
 │   │   └── entity_extractor.py         # Entity & argument extraction
 │   │
 │   ├── device/
-│   │   └── device_client.py            # Level 8: Android Device HTTP Bridge
+│   │   └── device_client.py            # Android HTTP Command Bridge Client
 │   │
 │   ├── server.py                       # FastAPI Web Backend (REST & WebSocket)
-│   └── main.py                         # Interactive Terminal Voice Pipeline CLI
+│   └── main.py                         # Interactive Terminal Voice Assistant CLI
 │
-├── frontend/                           # Cyberpunk Real-Time React + Vite Frontend
+├── frontend/                           # Cyberpunk Real-Time React + Vite Web App
 │   ├── src/
-│   │   ├── components/                 # Audio Visualizer, HUD, Control Panels
-│   │   └── hooks/                      # WebSocket & Audio recording state hooks
+│   │   ├── components/                 # Visualizer, Holographic HUD, Control Panel
+│   │   └── hooks/                      # Audio recording & WebSocket hooks
 │   └── package.json
 │
-├── tests/                              # Comprehensive Automated Test Suite (139+ Tests)
-│   ├── test_recorder.py
-│   ├── test_analyzer.py
-│   ├── test_noise_reducer.py
-│   ├── test_whisper_model.py
-│   ├── test_question_processor.py
-│   ├── test_llm_client.py
-│   ├── test_voice_qa_pipeline.py
-│   ├── test_device_client.py
-│   └── test_command_interpreter.py
-│
-├── command_interpreter.py              # Root convenience runner for NLP testing
-├── device_client.py                    # Root interactive CLI client for Android control
+├── tests/                              # Pytest Automated Test Suite (106+ Passing Tests)
+├── device_client.py                    # Standalone interactive Android CLI test script
 ├── requirements.txt
 └── README.md
 ```
-
----
-
-## ⚡ Key Features
-
-### 1. 🔇 Non-Destructive Audio Pipeline
-- **Smart Spectral Gating**: Isolates background hums and stationary noise without clipping speech harmonics or distorting Whisper recognition.
-- **Diagnostics**: Real-time RMS, signal-to-noise ratio (SNR) estimation, spectrogram generation, and Word Error Rate (WER) evaluation.
-
-### 2. 🧠 NLP Intent Routing
-- **Deterministic Intent Classification**: Distinguishes voice commands (`open_app`, `flashlight_on`, `flashlight_off`) from general knowledge questions (`"What is quantum computing?"`) in sub-millisecond time.
-- **Conversational Tolerance**: Strips conversational fillers (*"Could you please..."*, *"Can you go ahead and..."*).
-
-### 3. 📱 Android Device Controller
-- **Embedded Lightweight Server**: Powered by **NanoHTTPD** listening on `0.0.0.0:8080` over the local hotspot network without requiring internet routing or third-party cloud services.
-- **Camera2 Flashlight Integration**: Instant torch toggle using `CameraManager.setTorchMode()`.
-- **App Launch Engine**: Launches applications via package identifiers with alias normalization and fallback matching:
-  - **Google Search**: `google`, `google search`, `google_search` ➔ `com.google.android.googlequicksearchbox`
-  - **Google Maps**: `maps`, `google maps`, `googlemap`, `googlemaps` ➔ `com.google.android.apps.maps`
-  - **Spotify**: `spotify`, `music` ➔ `com.spotify.music`
-  - **YouTube**: `youtube`, `yt` ➔ `com.google.android.youtube`
-  - **WhatsApp**: `whatsapp` ➔ `com.whatsapp`
-  - **Chrome**: `chrome`, `google chrome`, `browser` ➔ `com.android.chrome`
-  - **Settings & Camera**: Native system app launch.
 
 ---
 
@@ -151,8 +191,7 @@ VoiceForAll/
 
 ### 1. Python Environment Setup
 ```powershell
-# Create & activate virtual environment
-python -m venv venv
+# Activate virtual environment
 .\venv\Scripts\Activate.ps1
 
 # Install dependencies
@@ -163,63 +202,39 @@ pip install -r requirements.txt
 Create a `.env` file in the root directory:
 ```ini
 GEMINI_API_KEY=your_gemini_api_key_here
-ANDROID_BASE_URL=http://10.170.111.133:8080
+ANDROID_BASE_URL=http://YOUR_PHONE_IP:8080
 ```
 
----
-
-## 🧪 Testing & Verification
-
-### Running Automated Test Suite (139+ Tests)
+### 3. Running Automated Tests (106+ Tests)
 ```powershell
-# Run full unit and integration test suite
-pytest -v tests/
+.\venv\Scripts\pytest -v tests/
 ```
 
-### Testing NLP Command Interpreter
+### 4. Running the Assistants
+
+* **Interactive Voice CLI**:
+  ```powershell
+  python app/main.py
+  ```
+* **FastAPI Backend API**:
+  ```powershell
+  uvicorn app.server:app --reload --port 8000
+  ```
+* **React Web Frontend**:
+  ```powershell
+  cd frontend
+  npm run dev
+  ```
+
+### 5. Android Device Deployment
+
 ```powershell
-python test_command_interpreter.py
-```
-
-### Testing Android Device Client (Mocked & Live)
-```powershell
-# Mocked unit tests
-python test_device_client.py
-
-# Interactive live test against connected phone
-python device_client.py
+cd android\VoiceForAllDevice
+$env:JAVA_HOME="C:\Users\nathi\.jdk\jdk-17"; .\gradlew.bat assembleDebug
+.\gradlew.bat installDebug
 ```
 
 ---
 
-## 📱 Android Device Setup
-
-1. Open **Android Studio**.
-2. Open the project at:
-   ```text
-   VoiceForAll/android/VoiceForAllDevice
-   ```
-3. Build & install on your device:
-   ```powershell
-   cd android\VoiceForAllDevice
-   .\gradlew.bat assembleDebug
-   .\gradlew.bat installDebug
-   ```
-4. Connect the phone to the hotspot / Wi-Fi network and verify the UI displays `🟢 SERVER ONLINE`.
-
----
-
-## 🌐 Android API Endpoints (Port 8080)
-
-| Method | Endpoint | Description | Payload Example |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/status` | Heartbeat & device status | *None* |
-| `POST` | `/api/flashlight/on` | Turn device flashlight ON | *None* |
-| `POST` | `/api/flashlight/off` | Turn device flashlight OFF | *None* |
-| `POST` | `/api/apps/open` | Open application by name | `{"app": "spotify"}` |
-| `POST` | `/api/command` | Unified action dispatcher | `{"action": "open_app", "app": "google"}` |
-
----
-
-## 🛡️ License
-Built for research, accessibility, and offline voice automation.
+## 🛡️ License & Acknowledgments
+Built for research, accessibility, offline device automation, and multimodal voice interaction.

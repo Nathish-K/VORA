@@ -87,7 +87,11 @@ class AppLauncher(private val context: Context) {
 
         return if (launchIntent != null) {
             try {
-                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                launchIntent.addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                    Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                )
                 context.startActivity(launchIntent)
                 Log.i(tag, "[VoiceForAll] [AppLauncher] Launched: $label ($packageName)")
                 LaunchResult(true, requestedName, resolvedApp = label, packageName = packageName)

@@ -1,5 +1,11 @@
 package com.voiceforall.device
 
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -7,7 +13,7 @@ import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import com.voiceforall.device.network.LocalHttpServer
+import androidx.core.content.ContextCompat
 import com.voiceforall.device.utils.NetworkUtils
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -17,10 +23,10 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 /**
- * Main Activity for VoiceForAllDevice (Phase 12 Stage 1).
+ * Main Activity for VoiceForAllDevice.
  *
  * Displays device identity, discovered local IP address, embedded NanoHTTPD
- * server status on port 8080, and provides manual server verification.
+ * server status on port 8080 (managed by VoiceForAllService), and provides manual server verification.
  */
 class MainActivity : AppCompatActivity() {
 
@@ -29,8 +35,8 @@ class MainActivity : AppCompatActivity() {
         private const val SERVER_PORT = 8080
     }
 
-    private var httpServer: LocalHttpServer? = null
     private var detectedIp: String? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     // UI elements
     private lateinit var tvDeviceName: TextView
@@ -48,6 +54,21 @@ class MainActivity : AppCompatActivity() {
         initViews()
         setupListeners()
         startDeviceServer()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        registerNetworkCallback()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshNetworkState(showToast = false)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        unregisterNetworkCallback()
     }
 
     private fun initViews() {
@@ -74,27 +95,90 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnRefreshNetwork.setOnClickListener {
-            refreshNetworkState()
+            refreshNetworkState(showToast = true)
+        }
+    }
+
+    private fun registerNetworkCallback() {
+        if (networkCallback != null) return
+
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    Log.i(TAG, "[VoiceForAll] NetworkCallback: Network available")
+                    refreshNetworkState(showToast = false)
+                }
+
+                override fun onLost(network: Network) {
+                    Log.i(TAG, "[VoiceForAll] NetworkCallback: Network lost")
+                    refreshNetworkState(showToast = false)
+                }
+
+                override fun onLinkPropertiesChanged(network: Network, linkProperties: android.net.LinkProperties) {
+                    Log.i(TAG, "[VoiceForAll] NetworkCallback: Link properties changed")
+                    refreshNetworkState(showToast = false)
+                }
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                cm.registerDefaultNetworkCallback(callback)
+            } else {
+                val builder = NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                cm.registerNetworkCallback(builder.build(), callback)
+            }
+            networkCallback = callback
+            Log.i(TAG, "[VoiceForAll] NetworkCallback registered")
+        } catch (e: Exception) {
+            Log.e(TAG, "[VoiceForAll] Failed to register NetworkCallback: ${e.message}")
+        }
+    }
+
+    private fun unregisterNetworkCallback() {
+        networkCallback?.let { callback ->
+            try {
+                val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                cm?.unregisterNetworkCallback(callback)
+                Log.i(TAG, "[VoiceForAll] NetworkCallback unregistered")
+            } catch (e: Exception) {
+                Log.e(TAG, "[VoiceForAll] Failed to unregister NetworkCallback: ${e.message}")
+            }
+            networkCallback = null
         }
     }
 
     /**
-     * Initializes and starts the embedded NanoHTTPD server.
+     * Starts the VoiceForAll Foreground Service which owns and manages the embedded NanoHTTPD server.
      */
     private fun startDeviceServer() {
-        Log.i(TAG, "[VoiceForAll] Server starting...")
+        Log.i(TAG, "[VoiceForAll] Requesting Foreground Service start...")
+
+        try {
+            val serviceIntent = Intent(this, VoiceForAllService::class.java)
+            ContextCompat.startForegroundService(this, serviceIntent)
+        } catch (e: Exception) {
+            Log.e(TAG, "[VoiceForAll] Error starting service: ${e.message}")
+        }
 
         thread {
-            detectedIp = NetworkUtils.getLocalIPv4Address()
-            httpServer = LocalHttpServer(this@MainActivity, SERVER_PORT)
-            val isStarted = httpServer?.startServer() ?: false
+            detectedIp = NetworkUtils.getLocalIPv4Address(this@MainActivity)
+
+            // Wait briefly for server startup state if starting fresh
+            var retries = 15
+            while (!VoiceForAllService.isServerRunning && retries > 0) {
+                Thread.sleep(100)
+                retries--
+            }
+
+            val isStarted = VoiceForAllService.isServerRunning
 
             runOnUiThread {
                 if (isStarted) {
                     tvServerStatus.text = "🟢 SERVER ONLINE"
                     tvServerStatus.setTextColor(getColor(R.color.status_online))
                     updateNetworkUi()
-                    Log.i(TAG, "[VoiceForAll] Server started on port $SERVER_PORT")
+                    Log.i(TAG, "[VoiceForAll] Server status: ONLINE on port $SERVER_PORT")
                     Log.i(TAG, "[VoiceForAll] Device IP: ${detectedIp ?: "Unknown"}")
                 } else {
                     tvServerStatus.text = "🔴 SERVER OFFLINE"
@@ -114,14 +198,24 @@ class MainActivity : AppCompatActivity() {
             tvDeviceIp.text = "No local network connection"
             tvServerUrl.text = "Connect to Hotspot or Wi-Fi"
         }
+
+        if (VoiceForAllService.isServerRunning) {
+            tvServerStatus.text = "🟢 SERVER ONLINE"
+            tvServerStatus.setTextColor(getColor(R.color.status_online))
+        } else {
+            tvServerStatus.text = "🔴 SERVER OFFLINE"
+            tvServerStatus.setTextColor(getColor(R.color.status_offline))
+        }
     }
 
-    private fun refreshNetworkState() {
+    private fun refreshNetworkState(showToast: Boolean = false) {
         thread {
-            detectedIp = NetworkUtils.getLocalIPv4Address()
+            detectedIp = NetworkUtils.getLocalIPv4Address(this@MainActivity)
             runOnUiThread {
                 updateNetworkUi()
-                Toast.makeText(this, "Network refreshed: ${detectedIp ?: "Offline"}", Toast.LENGTH_SHORT).show()
+                if (showToast) {
+                    Toast.makeText(this, "Network refreshed: ${detectedIp ?: "Offline"}", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -172,8 +266,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        Log.i(TAG, "[VoiceForAll] Activity onDestroy: Stopping server...")
-        httpServer?.stopServer()
-        httpServer = null
+        Log.i(TAG, "[VoiceForAll] Activity onDestroy: Foreground service remains active in background.")
     }
 }

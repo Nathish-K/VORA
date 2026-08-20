@@ -10,6 +10,7 @@
 
     <!-- 3. ACCESS_WIFI_STATE: Required to inspect Wi-Fi / Hotspot interface details -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
 
     <!-- Stage 2: Flashlight Control Permissions -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -19,6 +20,11 @@
     <!-- Stage 3: Overlay / Background Activity Transition Permission (Android 10+ / MIUI) -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
+    <!-- Foreground Service Permissions -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Stage 3: Package Visibility for App Launching -->
     <queries>
@@ -53,6 +59,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".VoiceForAllService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
     </application>
 
 </manifest>
