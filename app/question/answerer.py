@@ -270,6 +270,29 @@ class VoiceQAPipeline:
             timings.device_execution_time_sec = round(time.perf_counter() - dev_start, 4)
             timings.total_pipeline_time_sec = round(time.perf_counter() - total_start, 2)
 
+            action = command_res.get("action", "")
+            if device_response.get("success"):
+                if action == "flashlight_on":
+                    cmd_answer = "Flashlight turned on."
+                elif action == "flashlight_off":
+                    cmd_answer = "Flashlight turned off."
+                elif action == "open_app":
+                    app_name = command_res.get("app", "app").capitalize()
+                    cmd_answer = f"Opening {app_name}."
+                elif action == "google_search":
+                    query = command_res.get("query", "")
+                    cmd_answer = f"Opening Google search for {query}."
+                elif action == "spotify_play":
+                    query = command_res.get("query", "")
+                    cmd_answer = f"Playing {query} on Spotify."
+                elif action == "youtube_play":
+                    query = command_res.get("query", "")
+                    cmd_answer = f"Playing {query} on YouTube."
+                else:
+                    cmd_answer = f"Executed {action}."
+            else:
+                cmd_answer = "Android device is not connected. Please connect your Redmi K50i and try again."
+
             return VoiceQAResult(
                 success=True,
                 raw_audio_path=raw_path,
@@ -278,7 +301,7 @@ class VoiceQAPipeline:
                 clean_question=None,
                 command=command_res,
                 device_response=device_response,
-                answer=None,
+                answer=cmd_answer,
                 model_used=None,
                 timings=timings,
             )

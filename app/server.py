@@ -23,11 +23,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from app.audio.noise_reducer import NoiseReducer
+from app.device.device_client import DeviceClient
 from app.llm.client import LLMClient, answer_question
 from app.llm.config import LLMConfig
+from app.nlp.command_interpreter import CommandInterpreter
 from app.question.answerer import PipelineStageTiming, VoiceQAPipeline, VoiceQAResult
 from app.question.processor import process_question
 from app.speech.whisper_model import WhisperTranscriber
+from urllib.parse import urlparse
 
 app = FastAPI(
     title="Voice For All - Autonomous Voice Assistant API",
@@ -71,15 +74,106 @@ async def health_check():
     }
 
 
+@app.get("/api/device/status")
+async def device_status_endpoint():
+    """
+    Checks the status of the Android HTTP server via DeviceClient.
+    Returns normalized JSON status without tracebacks or exceptions.
+    """
+    try:
+        dev_client = DeviceClient()
+        status_res = dev_client.check_status()
+
+        parsed = urlparse(dev_client.base_url)
+        ip_addr = parsed.hostname or "10.170.111.133"
+        port_num = parsed.port or 8080
+
+        if status_res.get("success"):
+            return {
+                "connected": True,
+                "device": "Redmi K50i",
+                "ip": ip_addr,
+                "port": port_num,
+                "message": "Android device connected",
+            }
+        else:
+            return {
+                "connected": False,
+                "device": "Redmi K50i",
+                "message": "Android device not reachable",
+            }
+    except Exception as exc:
+        return {
+            "connected": False,
+            "device": "Redmi K50i",
+            "message": f"Android device not reachable: {exc}",
+        }
+
+
 @app.post("/api/text-qa")
 async def text_qa_endpoint(payload: TextQueryRequest):
-    """Processes a text query directly through Question Processor and Gemini LLM."""
+    """Processes a text query through Command Interpreter or Gemini LLM."""
     if not payload.text or not payload.text.strip():
         raise HTTPException(status_code=400, detail="Query text cannot be empty.")
 
     total_start = time.perf_counter()
 
-    # 1. Question Processor
+    # 1. First check if input is a deterministic device command
+    interpreter = CommandInterpreter()
+    command_res = interpreter.interpret(payload.text)
+
+    if command_res.get("type") == "command":
+        dev_client = DeviceClient()
+        device_cmd = {k: v for k, v in command_res.items() if k not in ("type", "text")}
+        dev_start = time.perf_counter()
+        device_response = dev_client.send_command(device_cmd)
+        dev_time = round(time.perf_counter() - dev_start, 2)
+        total_time = round(time.perf_counter() - total_start, 2)
+
+        action = command_res.get("action", "")
+        if device_response.get("success"):
+            if action == "flashlight_on":
+                cmd_answer = "Flashlight turned on."
+            elif action == "flashlight_off":
+                cmd_answer = "Flashlight turned off."
+            elif action == "open_app":
+                app_name = command_res.get("app", "app").capitalize()
+                cmd_answer = f"Opening {app_name}."
+            elif action == "google_search":
+                query = command_res.get("query", "")
+                cmd_answer = f"Opening Google search for {query}."
+            elif action == "spotify_play":
+                query = command_res.get("query", "")
+                cmd_answer = f"Playing {query} on Spotify."
+            elif action == "youtube_play":
+                query = command_res.get("query", "")
+                cmd_answer = f"Playing {query} on YouTube."
+            else:
+                cmd_answer = f"Executed {action}."
+        else:
+            cmd_answer = "Android device is not connected. Please connect your Redmi K50i and try again."
+
+        return {
+            "success": True,
+            "transcription": payload.text,
+            "question": None,
+            "command": command_res,
+            "device_response": device_response,
+            "answer": cmd_answer,
+            "model": None,
+            "metrics": {
+                "recordingTime": "0.00s",
+                "noiseReductionTime": "0.00s",
+                "whisperTime": "0.00s",
+                "commandInterpretationTime": "0.00s",
+                "deviceExecutionTime": f"{dev_time:.2f}s",
+                "questionProcessingTime": "0.00s",
+                "llmTime": "0.00s",
+                "totalTime": f"{total_time:.2f}s",
+            },
+        }
+
+    # 2. Otherwise process as a Question via Gemini LLM
     qp_start = time.perf_counter()
     q_result = process_question(payload.text)
     qp_time = round(time.perf_counter() - qp_start, 2)
@@ -92,7 +186,7 @@ async def text_qa_endpoint(payload: TextQueryRequest):
             "answer": None,
         }
 
-    # 2. LLM Answering
+    # 3. LLM Answering
     llm_start = time.perf_counter()
     llm_res = answer_question(q_result.question)
     llm_time = round(time.perf_counter() - llm_start, 2)
@@ -124,6 +218,7 @@ async def text_qa_endpoint(payload: TextQueryRequest):
 
 
 @app.post("/api/voice-qa")
+@app.post("/api/voice/process")
 async def voice_qa_endpoint(
     audio: Optional[UploadFile] = File(None),
     text: Optional[str] = Form(None),

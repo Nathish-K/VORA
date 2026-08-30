@@ -159,7 +159,7 @@ class TestVoiceQAPipeline:
             "package": "com.spotify.music",
         }
         assert result.clean_question is None
-        assert result.answer is None
+        assert result.answer == "Opening Spotify."
         assert result.timings.whisper_time_sec >= 0.0
         assert result.timings.command_interpretation_time_sec >= 0.0
         assert result.timings.device_execution_time_sec >= 0.0
@@ -192,7 +192,7 @@ class TestVoiceQAPipeline:
             "action": "flashlight_on",
         }
         assert result.device_response["success"] is True
-        assert result.answer is None
+        assert result.answer == "Flashlight turned on."
         assert not mock_llm.called
         mock_device.assert_called_once_with({"action": "flashlight_on"})
 
@@ -222,7 +222,7 @@ class TestVoiceQAPipeline:
             "action": "flashlight_off",
         }
         assert result.device_response["success"] is True
-        assert result.answer is None
+        assert result.answer == "Flashlight turned off."
         assert not mock_llm.called
         mock_device.assert_called_once_with({"action": "flashlight_off"})
 

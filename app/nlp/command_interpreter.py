@@ -183,6 +183,11 @@ class CommandInterpreter:
                     "action": "flashlight_on",
                 }
 
+        # Check Search / Media Play commands (google_search, spotify_play, youtube_play)
+        search_media_match = self._match_search_or_play(norm)
+        if search_media_match is not None:
+            return search_media_match
+
         # Check Open App command
         app_match = self._match_open_app(norm)
         if app_match is not None:
@@ -191,6 +196,51 @@ class CommandInterpreter:
                 "action": "open_app",
                 "app": app_match,
             }
+
+        return None
+
+    def _match_search_or_play(self, norm_text: str) -> Optional[Dict[str, Any]]:
+        """
+        Determines if normalized text represents a search or media play command
+        (google_search, spotify_play, youtube_play).
+        """
+        stripped = norm_text
+        stripped = re.sub(self._CONVERSATIONAL_PREFIXES, "", stripped, flags=re.IGNORECASE).strip()
+        stripped = re.sub(self._CONVERSATIONAL_SUFFIXES, "", stripped, flags=re.IGNORECASE).strip()
+
+        if not stripped:
+            return None
+
+        # Spotify Play / Search
+        m = re.search(r"^(?:play|search)\s+(.*?)\s+on\s+spotify$", stripped, re.IGNORECASE)
+        if m and m.group(1).strip():
+            return {"type": "command", "action": "spotify_play", "query": m.group(1).strip()}
+
+        m = re.search(r"^search\s+spotify\s+for\s+(.*?)$", stripped, re.IGNORECASE)
+        if m and m.group(1).strip():
+            return {"type": "command", "action": "spotify_play", "query": m.group(1).strip()}
+
+        # YouTube Play / Search
+        m = re.search(r"^(?:play|search)\s+(.*?)\s+on\s+youtube$", stripped, re.IGNORECASE)
+        if m and m.group(1).strip():
+            return {"type": "command", "action": "youtube_play", "query": m.group(1).strip()}
+
+        m = re.search(r"^search\s+youtube\s+for\s+(.*?)$", stripped, re.IGNORECASE)
+        if m and m.group(1).strip():
+            return {"type": "command", "action": "youtube_play", "query": m.group(1).strip()}
+
+        # Google Search
+        m = re.search(r"^search\s+google\s+for\s+(.*?)$", stripped, re.IGNORECASE)
+        if m and m.group(1).strip():
+            return {"type": "command", "action": "google_search", "query": m.group(1).strip()}
+
+        m = re.search(r"^google\s+search\s+(.*?)$", stripped, re.IGNORECASE)
+        if m and m.group(1).strip():
+            return {"type": "command", "action": "google_search", "query": m.group(1).strip()}
+
+        m = re.search(r"^search\s+(?:for\s+)?(.*?)\s+on\s+google$", stripped, re.IGNORECASE)
+        if m and m.group(1).strip():
+            return {"type": "command", "action": "google_search", "query": m.group(1).strip()}
 
         return None
 

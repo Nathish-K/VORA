@@ -189,49 +189,34 @@ VoiceForAll/
 
 ## 🚀 Quickstart & Setup Guide
 
-### 1. Python Environment Setup
-```powershell
-# Activate virtual environment
-.\venv\Scripts\Activate.ps1
+### 1. Install & Launch Android VoiceForAllDevice (Phone)
+1. Build and install `VoiceForAllDevice` APK on your Redmi K50i device.
+2. Open `VoiceForAllDevice` on the phone (starts background service and NanoHTTPD on port 8080).
+3. Connect your phone and laptop to the same Wi-Fi / Hotspot network.
+4. Note the displayed IP address on the phone HUD (e.g. `10.170.111.133`).
 
-# Install dependencies
-pip install -r requirements.txt
-```
-
-### 2. Environment Configuration
-Create a `.env` file in the root directory:
+### 2. Environment Configuration (`.env`)
+Configure `.env` in the root directory:
 ```ini
 GEMINI_API_KEY=your_gemini_api_key_here
-ANDROID_BASE_URL=http://YOUR_PHONE_IP:8080
+ANDROID_BASE_URL=http://10.170.111.133:8080
 ```
+*(Note: If your phone changes IP address when switching Wi-Fi/hotspot networks, update `ANDROID_BASE_URL` in `.env`).*
 
-### 3. Running Automated Tests (106+ Tests)
+### 3. Launch VoiceForAll System (One-Command Startup)
+From the `VoiceForAll` project root directory:
 ```powershell
-.\venv\Scripts\pytest -v tests/
+.\start_vora.ps1
 ```
+This script:
+- Verifies Python, Virtual Environment, Node.js, and npm.
+- Launches FastAPI backend (`http://localhost:8000`) and Vite React frontend (`http://localhost:5173`) concurrently.
+- Opens `http://localhost:5173` automatically in your browser.
+- Manages clean process termination upon pressing `Ctrl+C`.
 
-### 4. Running the Assistants
-
-* **Interactive Voice CLI**:
-  ```powershell
-  python app/main.py
-  ```
-* **FastAPI Backend API**:
-  ```powershell
-  uvicorn app.server:app --reload --port 8000
-  ```
-* **React Web Frontend**:
-  ```powershell
-  cd frontend
-  npm run dev
-  ```
-
-### 5. Android Device Deployment
-
+### 4. Running Automated Tests (106 Passed)
 ```powershell
-cd android\VoiceForAllDevice
-$env:JAVA_HOME="C:\Users\nathi\.jdk\jdk-17"; .\gradlew.bat assembleDebug
-.\gradlew.bat installDebug
+.\venv\Scripts\python.exe -m pytest -v tests/
 ```
 
 ---

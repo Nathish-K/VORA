@@ -63,7 +63,12 @@ def run_standalone_tests() -> int:
         ("Whitespace only", "   ", {"type": "unknown", "text": ""}),
         ("None input", None, {"type": "unknown", "text": ""}),
 
-        # Group 6: Conversational Commands
+        # Group 6: Search & Media Play Commands
+        ("Google Search", "Search Google for Python tutorials", {"type": "command", "action": "google_search", "query": "python tutorials"}),
+        ("Spotify Play", "Play Believer on Spotify", {"type": "command", "action": "spotify_play", "query": "believer"}),
+        ("YouTube Play", "Play Python tutorial on YouTube", {"type": "command", "action": "youtube_play", "query": "python tutorial"}),
+
+        # Group 7: Conversational Commands
         ("Conversational command (Can you open Spotify?)", "Can you open Spotify?", {"type": "command", "action": "open_app", "app": "spotify"}),
         ("Conversational command (Could you turn on the flashlight?)", "Could you turn on the flashlight?", {"type": "command", "action": "flashlight_on"}),
         ("Conversational command (Please launch YouTube for me)", "Please launch YouTube for me", {"type": "command", "action": "open_app", "app": "youtube"}),

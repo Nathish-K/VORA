@@ -26,6 +26,29 @@ export class VoiceService {
   }
 
   /**
+   * Queries backend for Android device status.
+   */
+  async checkDeviceStatus() {
+    try {
+      const response = await fetch(`${this.apiBaseUrl}/api/device/status`);
+      if (!response.ok) {
+        return {
+          connected: false,
+          device: 'Redmi K50i',
+          message: 'Android device not reachable',
+        };
+      }
+      return await response.json();
+    } catch (err) {
+      return {
+        connected: false,
+        device: 'Redmi K50i',
+        message: 'Android device not reachable',
+      };
+    }
+  }
+
+  /**
    * Main entry point for voice query processing.
    */
   async processVoiceQuery({ audioBlob, customText, onStageUpdate, duration = 3000 }) {
@@ -110,6 +133,8 @@ export class VoiceService {
         success: true,
         transcription: data.transcription || data.question,
         question: data.question,
+        command: data.command,
+        device_response: data.device_response,
         answer: data.answer,
         model: data.model || 'gemini-3.6-flash',
         metrics: data.metrics || {

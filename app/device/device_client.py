@@ -17,13 +17,17 @@ from __future__ import annotations
 import logging
 import os
 from typing import Any, Dict, Optional
+
 import requests
+from dotenv import load_dotenv
+
+load_dotenv(override=True)
 
 logger = logging.getLogger(__name__)
 
 # Default Android HTTP server endpoint
 DEFAULT_ANDROID_BASE_URL: str = os.getenv(
-    "ANDROID_BASE_URL", "http://10.170.111.133:8080"
+    "ANDROID_BASE_URL", "http://192.168.137.208:8080"
 )
 DEFAULT_TIMEOUT_SECONDS: float = 5.0
 
