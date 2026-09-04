@@ -2,17 +2,15 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useVoiceState, VOICE_STATES } from '../hooks/useVoiceState';
 import { useAudioVisualizer } from '../hooks/useAudioVisualizer';
 import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis';
+import { useWakeWord } from '../hooks/useWakeWord';
 import { defaultVoiceService } from '../services/voiceService';
 
 import { TopBar } from '../components/Console/TopBar';
-import { StatusPanel } from '../components/Console/StatusPanel';
-import { AudioLevelPanel } from '../components/Console/AudioLevelPanel';
-import { VoiceAnalysisPanel } from '../components/Console/VoiceAnalysisPanel';
-import { SystemLogPanel } from '../components/Console/SystemLogPanel';
-import { ResponsePanel } from '../components/Console/ResponsePanel';
 import { CentralConsole } from '../components/Console/CentralConsole';
+import { DebugDrawer } from '../components/Console/DebugDrawer';
 
 import { extractAudioMetrics, createDefaultAudioData } from '../utils/AudioAnalyzer';
+import { sfx } from '../utils/sfxAudio';
 
 export function VoiceAssistant() {
   const {
@@ -37,35 +35,36 @@ export function VoiceAssistant() {
   const [activeCommand, setActiveCommand] = useState(null);
   const [deviceResponse, setDeviceResponse] = useState(null);
 
+  // Debug Diagnostics Drawer Toggle
+  const [isDebugOpen, setIsDebugOpen] = useState(false);
+
   // System status checks
   const [isBackendOnline, setIsBackendOnline] = useState(true);
   const [isAndroidConnected, setIsAndroidConnected] = useState(false);
   const [deviceConnectionState, setDeviceConnectionState] = useState('CHECKING'); // 'CHECKING', 'CONNECTED', 'FAILED'
   const [deviceDetails, setDeviceDetails] = useState({
     device: 'Redmi K50i',
-    ip: '10.170.111.133',
+    ip: '192.168.137.208',
     port: 8080,
     message: 'Connecting to device...',
   });
 
   // Dynamic Event Log History
   const [systemLogs, setSystemLogs] = useState([
-    { message: 'Initializing VoiceForAll Assistant...', status: 'OK' },
-    { message: 'Connecting to Audio Input...', status: 'OK' },
-    { message: 'Speech Recognition Engine...', status: 'OK' },
-    { message: 'Natural Language Processing...', status: 'OK' },
-    { message: 'Response Generation...', status: 'READY' },
-    { message: 'Voice Synthesis...', status: 'READY' },
+    { message: 'VoiceForAll Initialized', status: 'OK' },
+    { message: 'Speech Recognition Engine Ready', status: 'OK' },
+    { message: 'Natural Language Processing Ready', status: 'OK' },
+    { message: 'Voice Synthesis Engine Ready', status: 'OK' },
   ]);
 
   const addLog = useCallback((message, status = 'OK') => {
-    setSystemLogs((prev) => [...prev.slice(-30), { message, status }]);
+    setSystemLogs((prev) => [...prev.slice(-40), { message, status }]);
   }, []);
 
   // 15-Second Device Connection Window Logic
   const startConnectionCheck = useCallback(() => {
     setDeviceConnectionState('CHECKING');
-    addLog('Initiating 15-second Android device connection check...', 'ACTIVE');
+    addLog('Initiating Android device connection check...', 'ACTIVE');
 
     let pollInterval = null;
     let windowTimeout = null;
@@ -88,7 +87,7 @@ export function VoiceAssistant() {
           setIsBackendOnline(true);
           setDeviceDetails({
             device: res.device || 'Redmi K50i',
-            ip: res.ip || '10.170.111.133',
+            ip: res.ip || '192.168.137.208',
             port: res.port || 8080,
             message: res.message || 'Android device connected',
           });
@@ -116,7 +115,7 @@ export function VoiceAssistant() {
           ...prev,
           message: 'Android device not reachable on configured server.',
         }));
-        addLog('Connection window expired (15s): Android server unreachable.', 'FAILED');
+        addLog('Android device not reachable on configured server.', 'FAILED');
       }
     }, 15000);
 
@@ -141,11 +140,12 @@ export function VoiceAssistant() {
   } = useSpeechSynthesis({
     onStart: () => {
       setVoiceState(VOICE_STATES.SPEAKING);
-      addLog('Synthesizing audio output...', 'ACTIVE');
+      addLog('Synthesizing voice response...', 'ACTIVE');
     },
     onEnd: () => {
       setVoiceState(VOICE_STATES.COMPLETE);
-      addLog('Voice synthesis finished.', 'READY');
+      sfx.playSpeechFinished();
+      addLog('Voice playback completed.', 'OK');
     },
     onError: () => {
       setVoiceState(VOICE_STATES.COMPLETE);
@@ -157,7 +157,7 @@ export function VoiceAssistant() {
   const audioDataRef = useRef(createDefaultAudioData());
   const audioData = extractAudioMetrics(frequencyData, effectiveAmplitude, audioDataRef);
 
-  // Voice state visual string for VoiceCore
+  // Voice state visual string for VoiceCore (LOCKED)
   const visualState = isListening
     ? 'LISTENING'
     : isProcessing
@@ -169,14 +169,24 @@ export function VoiceAssistant() {
   const statusText = isListening
     ? 'LISTENING...'
     : isProcessing
-    ? `PROCESSING... (${processingStage || 'pipeline'})`
+    ? 'THINKING...'
     : isSpeaking
-    ? 'RESPONDING...'
+    ? 'SPEAKING...'
     : 'READY TO LISTEN';
+
+  // SFX Audio Mute State
+  const [isSfxMuted, setIsSfxMuted] = useState(sfx.isMuted());
+  const handleToggleSfx = useCallback(() => {
+    const muted = sfx.toggleMute();
+    setIsSfxMuted(muted);
+    addLog(`Sci-Fi SFX audio ${muted ? 'muted' : 'enabled'}.`, 'OK');
+  }, [addLog]);
 
   // Handle Voice Recording Toggle Cycle
   const handleStartListening = useCallback(() => {
     cancelSpeech();
+    sfx.stopProcessingHum();
+    sfx.playActivate();
     setErrorMessage('');
     setActiveCommand(null);
     setDeviceResponse(null);
@@ -186,7 +196,8 @@ export function VoiceAssistant() {
     const recordTimer = setTimeout(async () => {
       setVoiceState(VOICE_STATES.PROCESSING);
       setProcessingStage('recording');
-      addLog('Audio capture complete. Processing pipeline...', 'OK');
+      sfx.startProcessingHum();
+      addLog('Processing speech audio...', 'OK');
 
       try {
         const audioBlob = await stopAndGetAudioBlob();
@@ -199,12 +210,15 @@ export function VoiceAssistant() {
           },
         });
 
+        sfx.stopProcessingHum();
+
         if (result.success) {
+          sfx.playConfirm();
           setTranscription(result.transcription);
           setAnswer(result.answer || '');
           if (result.command) {
             setActiveCommand(result.command);
-            addLog(`Command interpreted: ${result.command.action}`, 'EXECUTED');
+            addLog(`Command interpreted: ${result.command.action}`, 'OK');
           }
           if (result.device_response) {
             setDeviceResponse(result.device_response);
@@ -215,13 +229,16 @@ export function VoiceAssistant() {
             speakText(result.answer, { rate: 1.05 });
           }
         } else {
+          sfx.playError();
           setErrorMessage(result.error || 'Speech processing failed.');
-          addLog(`Pipeline error: ${result.error}`, 'FAILED');
+          addLog(`Pipeline note: ${result.error}`, 'FAILED');
           setVoiceState(VOICE_STATES.ERROR);
         }
       } catch (err) {
+        sfx.stopProcessingHum();
+        sfx.playError();
         setErrorMessage(err.message || 'Pipeline error.');
-        addLog(`Unexpected error: ${err.message}`, 'FAILED');
+        addLog(`Error: ${err.message}`, 'FAILED');
         setVoiceState(VOICE_STATES.ERROR);
       }
     }, 4500);
@@ -233,13 +250,18 @@ export function VoiceAssistant() {
   const handleCoreClick = useCallback(() => {
     if (isListening) {
       setVoiceState(VOICE_STATES.PROCESSING);
-      addLog('Manual stop requested.', 'OK');
+      sfx.startProcessingHum();
+      addLog('Processing audio...', 'OK');
     } else if (isSpeaking) {
       cancelSpeech();
+      sfx.stopProcessingHum();
+      sfx.playDeactivate();
       setVoiceState(VOICE_STATES.COMPLETE);
     } else if (isIdle || state === VOICE_STATES.COMPLETE) {
       handleStartListening();
     } else {
+      sfx.stopProcessingHum();
+      sfx.playDeactivate();
       resetState();
     }
   }, [isListening, isSpeaking, isIdle, state, setVoiceState, addLog, cancelSpeech, handleStartListening, resetState]);
@@ -252,7 +274,8 @@ export function VoiceAssistant() {
     setDeviceResponse(null);
     setVoiceState(VOICE_STATES.PROCESSING);
     setProcessingStage('question_processing');
-    addLog(`Text query submitted: "${customText}"`, 'OK');
+    sfx.startProcessingHum();
+    addLog(`Text query: "${customText}"`, 'OK');
 
     try {
       const result = await defaultVoiceService.processVoiceQuery({
@@ -263,12 +286,15 @@ export function VoiceAssistant() {
         },
       });
 
+      sfx.stopProcessingHum();
+
       if (result.success) {
+        sfx.playConfirm();
         setTranscription(result.transcription);
         setAnswer(result.answer || '');
         if (result.command) {
           setActiveCommand(result.command);
-          addLog(`Command executed: ${result.command.action}`, 'EXECUTED');
+          addLog(`Command executed: ${result.command.action}`, 'OK');
         }
         if (result.device_response) {
           setDeviceResponse(result.device_response);
@@ -279,16 +305,50 @@ export function VoiceAssistant() {
           speakText(result.answer, { rate: 1.05 });
         }
       } else {
-        setErrorMessage(result.error || 'Failed to process text query.');
-        addLog(`Query error: ${result.error}`, 'FAILED');
+        sfx.playError();
+        setErrorMessage(result.error || 'Failed to process query.');
+        addLog(`Error: ${result.error}`, 'FAILED');
         setVoiceState(VOICE_STATES.ERROR);
       }
     } catch (err) {
+      sfx.stopProcessingHum();
+      sfx.playError();
       setErrorMessage(err.message || 'Pipeline processing failed.');
-      addLog(`Execution error: ${err.message}`, 'FAILED');
+      addLog(`Error: ${err.message}`, 'FAILED');
       setVoiceState(VOICE_STATES.ERROR);
     }
   }, [cancelSpeech, resetState, setVoiceState, setProcessingStage, addLog, setTranscription, setAnswer, setErrorMessage, speakText]);
+
+  // Hands-Free Wake Word State
+  const [isWakeWordEnabled, setIsWakeWordEnabled] = useState(true);
+  const handleToggleWakeWord = useCallback(() => {
+    setIsWakeWordEnabled((prev) => {
+      const next = !prev;
+      addLog(`Hands-Free Wake Word ${next ? 'enabled ("Hey Jarvis" / "Hey Vora")' : 'disabled'}.`, 'OK');
+      return next;
+    });
+  }, [addLog]);
+
+  const handleWakeWordDetected = useCallback(
+    ({ wakeWord, immediateCommand }) => {
+      addLog(`Wake word detected: "${wakeWord}"`, 'ACTIVE');
+      if (immediateCommand) {
+        handleTextQuerySubmit(immediateCommand);
+      } else {
+        handleStartListening();
+      }
+    },
+    [addLog, handleTextQuerySubmit, handleStartListening]
+  );
+
+  useWakeWord({
+    isEnabled: isWakeWordEnabled,
+    isListening,
+    isProcessing,
+    isSpeaking,
+    onWakeWordDetected: handleWakeWordDetected,
+    onLog: addLog,
+  });
 
   // Keyboard Shortcuts (Space for mic, Escape to stop)
   useEffect(() => {
@@ -300,6 +360,8 @@ export function VoiceAssistant() {
         handleCoreClick();
       } else if (e.key === 'Escape') {
         cancelSpeech();
+        sfx.stopProcessingHum();
+        sfx.playDeactivate();
         resetState();
       }
     };
@@ -309,10 +371,9 @@ export function VoiceAssistant() {
   }, [handleCoreClick, cancelSpeech, resetState]);
 
   return (
-    <div className="relative w-screen h-screen flex flex-col justify-between overflow-hidden bg-[#02060e] text-slate-100 scanlines vignette font-mono">
+    <div className="relative w-screen h-screen flex flex-col justify-between overflow-hidden bg-[#000208] text-slate-100 scanlines vignette font-mono">
       {/* Background Holographic Ambient Glow */}
-      <div className="absolute -top-40 -left-40 w-[30rem] h-[30rem] bg-cyan-950/20 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-40 -right-40 w-[30rem] h-[30rem] bg-blue-950/20 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[36rem] h-[36rem] bg-cyan-950/15 rounded-full blur-3xl pointer-events-none" />
 
       {/* Top Header Bar */}
       <TopBar
@@ -320,72 +381,60 @@ export function VoiceAssistant() {
         isBackendOnline={isBackendOnline}
         deviceConnectionState={deviceConnectionState}
         deviceDetails={deviceDetails}
+        isSfxMuted={isSfxMuted}
+        onToggleSfx={handleToggleSfx}
+        isWakeWordEnabled={isWakeWordEnabled}
+        onToggleWakeWord={handleToggleWakeWord}
         onRetryConnection={startConnectionCheck}
+        onToggleDebug={() => setIsDebugOpen((prev) => !prev)}
+        isDebugOpen={isDebugOpen}
       />
 
-      {/* Main Responsive Grid Layout */}
-      <main className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 p-3 sm:p-4 overflow-hidden z-20 items-stretch max-w-[1700px] w-full mx-auto">
-        {/* Left Information Column (3 cols on desktop) */}
-        <div className="hidden lg:flex lg:col-span-3 flex-col justify-between gap-3 overflow-hidden">
-          <StatusPanel
-            statusText={statusText}
-            speechRecognitionState={permissionError ? 'OFFLINE' : 'ACTIVE'}
-            naturalLanguageState={isBackendOnline ? 'ACTIVE' : 'OFFLINE'}
-            voiceSynthesisState="ACTIVE"
-            systemHealthState={isAndroidConnected ? 'OPTIMAL' : 'DEGRADED'}
-            hasMicPermission={!permissionError}
-            isBackendOnline={isBackendOnline}
-            isAndroidConnected={isAndroidConnected}
-            deviceConnectionState={deviceConnectionState}
-            deviceDetails={deviceDetails}
-            onRetryConnection={startConnectionCheck}
-          />
-          <AudioLevelPanel frequencyData={frequencyData} isListening={isListening} />
-        </div>
-
-        {/* Central Console Stage (6 cols on desktop) */}
-        <div className="lg:col-span-6 flex flex-col items-center justify-center h-full">
-          <CentralConsole
-            visualState={visualState}
-            statusText={statusText}
-            audioData={audioData}
-            isListening={isListening}
-            isProcessing={isProcessing}
-            isSpeaking={isSpeaking}
-            errorMessage={errorMessage || permissionError}
-            onMicClick={handleCoreClick}
-            onTextSubmit={handleTextQuerySubmit}
-          />
-        </div>
-
-        {/* Right Side Column (3 cols on desktop) */}
-        <div className="hidden lg:flex lg:col-span-3 flex-col justify-between gap-3 overflow-hidden">
-          <VoiceAnalysisPanel audioData={audioData} isListening={isListening} />
-          <SystemLogPanel logs={systemLogs} />
-          <ResponsePanel
-            transcription={transcription}
-            answer={answer}
-            commandData={activeCommand}
-            deviceResponse={deviceResponse}
-            isSpeaking={isSpeaking}
-            onReplayAudio={() => answer && speakText(answer)}
-            onStopAudio={cancelSpeech}
-          />
-        </div>
-      </main>
-
-      {/* Mobile/Tablet Collapsible Bottom Drawer for Panels */}
-      <div className="lg:hidden p-3 border-t border-cyan-500/20 bg-[#030a16]/90 backdrop-blur-md z-30">
-        <ResponsePanel
+      {/* Hero Central Stage (Spacious, Minimalist, 80% Visual Focus) */}
+      <main className="flex-1 flex flex-col items-center justify-center p-4 z-20 w-full overflow-y-auto">
+        <CentralConsole
+          visualState={visualState}
+          statusText={statusText}
+          audioData={audioData}
+          isListening={isListening}
+          isProcessing={isProcessing}
+          isSpeaking={isSpeaking}
+          errorMessage={errorMessage || permissionError}
           transcription={transcription}
           answer={answer}
           commandData={activeCommand}
           deviceResponse={deviceResponse}
-          isSpeaking={isSpeaking}
+          deviceDetails={deviceDetails}
+          deviceConnectionState={deviceConnectionState}
+          isBackendOnline={isBackendOnline}
+          onMicClick={handleCoreClick}
+          onTextSubmit={handleTextQuerySubmit}
           onReplayAudio={() => answer && speakText(answer)}
           onStopAudio={cancelSpeech}
+          onDismissResponse={() => {
+            setTranscription('');
+            setAnswer('');
+            setActiveCommand(null);
+            setDeviceResponse(null);
+          }}
         />
-      </div>
+      </main>
+
+      {/* Slide-Over Diagnostics & Event Log Drawer */}
+      <DebugDrawer
+        isOpen={isDebugOpen}
+        onClose={() => setIsDebugOpen(false)}
+        statusText={statusText}
+        speechRecognitionState={permissionError ? 'OFFLINE' : 'ACTIVE'}
+        naturalLanguageState={isBackendOnline ? 'ACTIVE' : 'OFFLINE'}
+        voiceSynthesisState="ACTIVE"
+        hasMicPermission={!permissionError}
+        isBackendOnline={isBackendOnline}
+        deviceConnectionState={deviceConnectionState}
+        deviceDetails={deviceDetails}
+        logs={systemLogs}
+        onRetryConnection={startConnectionCheck}
+      />
     </div>
   );
 }
