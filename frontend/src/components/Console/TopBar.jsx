@@ -1,9 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Smartphone, RefreshCw, Terminal, X, Volume2, VolumeX, Radio } from 'lucide-react';
+import { Smartphone, RefreshCw, Terminal, X, Volume2, VolumeX, Radio, Sparkles, History } from 'lucide-react';
+import { PERSONAS } from '../../config/personas';
 
 /**
  * TopBar Component
- * Sleek, minimal header with branding, system status, device popover, Wake Word toggle, SFX audio toggle, and debug drawer toggle.
+ * Sleek, minimal header with branding, Persona switcher, system status, device popover, Memory toggle, Wake Word toggle, SFX audio toggle, and debug drawer toggle.
  */
 export function TopBar({
   isConnected = true,
@@ -14,6 +15,11 @@ export function TopBar({
   onToggleSfx,
   isWakeWordEnabled = true,
   onToggleWakeWord,
+  activePersonaId = 'JARVIS',
+  onSelectPersona,
+  onToggleMemory,
+  isMemoryOpen = false,
+  historyCount = 0,
   onRetryConnection,
   onToggleDebug,
   isDebugOpen = false,
@@ -61,29 +67,27 @@ export function TopBar({
           <button
             type="button"
             onClick={() => setShowDevicePopover((prev) => !prev)}
-            className={`flex items-center gap-2 px-3 py-1 rounded-full border text-[11px] transition cursor-pointer ${
-              deviceConnectionState === 'CONNECTED'
+            className={`flex items-center gap-2 px-3 py-1 rounded-full border text-[11px] transition cursor-pointer ${deviceConnectionState === 'CONNECTED'
                 ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-400 hover:border-emerald-400/60'
                 : deviceConnectionState === 'CHECKING'
-                ? 'bg-amber-950/20 border-amber-500/30 text-amber-400 animate-pulse hover:border-amber-400/60'
-                : 'bg-rose-950/20 border-rose-500/30 text-rose-400 hover:border-rose-400/60'
-            }`}
+                  ? 'bg-amber-950/20 border-amber-500/30 text-amber-400 animate-pulse hover:border-amber-400/60'
+                  : 'bg-rose-950/20 border-rose-500/30 text-rose-400 hover:border-rose-400/60'
+              }`}
           >
             <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                deviceConnectionState === 'CONNECTED'
+              className={`w-1.5 h-1.5 rounded-full ${deviceConnectionState === 'CONNECTED'
                   ? 'bg-emerald-400 shadow-[0_0_6px_#34d399]'
                   : deviceConnectionState === 'CHECKING'
-                  ? 'bg-amber-400'
-                  : 'bg-rose-500'
-              }`}
+                    ? 'bg-amber-400'
+                    : 'bg-rose-500'
+                }`}
             />
             <span className="tracking-wider">
               {deviceConnectionState === 'CONNECTED'
                 ? 'DEVICE CONNECTED'
                 : deviceConnectionState === 'CHECKING'
-                ? 'CONNECTING...'
-                : 'DEVICE OFFLINE'}
+                  ? 'CONNECTING...'
+                  : 'DEVICE OFFLINE'}
             </span>
           </button>
 
@@ -151,11 +155,10 @@ export function TopBar({
           <button
             type="button"
             onClick={onToggleWakeWord}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] transition cursor-pointer ${
-              isWakeWordEnabled
+            className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] transition cursor-pointer ${isWakeWordEnabled
                 ? 'bg-cyan-950/30 border-cyan-400 text-cyan-300 shadow-[0_0_8px_rgba(0,229,255,0.25)]'
                 : 'bg-slate-900/40 border-slate-700 text-slate-500 hover:text-slate-400'
-            }`}
+              }`}
             title={isWakeWordEnabled ? 'Hands-Free "Hey Jarvis" active' : 'Enable Hands-Free "Hey Jarvis"'}
           >
             <Radio className={`w-3.5 h-3.5 ${isWakeWordEnabled ? 'text-cyan-400 animate-pulse' : 'text-slate-500'}`} />
@@ -168,11 +171,10 @@ export function TopBar({
           <button
             type="button"
             onClick={onToggleSfx}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] transition cursor-pointer ${
-              isSfxMuted
+            className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] transition cursor-pointer ${isSfxMuted
                 ? 'bg-slate-900/40 border-slate-700 text-slate-500 hover:text-slate-400'
                 : 'bg-cyan-950/30 border-cyan-500/30 text-cyan-300 hover:border-cyan-400'
-            }`}
+              }`}
             title={isSfxMuted ? 'Unmute Sci-Fi SFX' : 'Mute Sci-Fi SFX'}
           >
             {isSfxMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
@@ -180,15 +182,36 @@ export function TopBar({
           </button>
         )}
 
+        {/* Conversation Memory / Voice Log Button */}
+        {onToggleMemory && (
+          <button
+            type="button"
+            onClick={onToggleMemory}
+            className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] transition cursor-pointer ${
+              isMemoryOpen
+                ? 'bg-cyan-900/40 border-cyan-400 text-cyan-200 shadow-[0_0_10px_rgba(0,229,255,0.3)]'
+                : 'bg-cyan-950/25 border-cyan-500/20 text-cyan-300 hover:border-cyan-400/50'
+            }`}
+            title="Open Conversation Memory & Timeline"
+          >
+            <History className="w-3.5 h-3.5 text-cyan-400" />
+            <span className="hidden sm:inline tracking-wider">MEMORY</span>
+            {historyCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-cyan-500/30 text-[9px] text-cyan-200 font-bold">
+                {historyCount}
+              </span>
+            )}
+          </button>
+        )}
+
         {/* Debug / System Drawer Button */}
         <button
           type="button"
           onClick={onToggleDebug}
-          className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] transition cursor-pointer ${
-            isDebugOpen
+          className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] transition cursor-pointer ${isDebugOpen
               ? 'bg-cyan-900/40 border-cyan-400 text-cyan-200 shadow-[0_0_10px_rgba(0,229,255,0.3)]'
               : 'bg-slate-900/40 border-cyan-500/20 text-cyan-400/70 hover:text-cyan-300 hover:border-cyan-500/40'
-          }`}
+            }`}
           title="Toggle System Diagnostics & Logs"
         >
           <Terminal className="w-3.5 h-3.5" />

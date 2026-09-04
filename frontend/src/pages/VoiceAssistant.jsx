@@ -8,7 +8,9 @@ import { defaultVoiceService } from '../services/voiceService';
 import { TopBar } from '../components/Console/TopBar';
 import { CentralConsole } from '../components/Console/CentralConsole';
 import { DebugDrawer } from '../components/Console/DebugDrawer';
+import { ConversationMemoryDrawer } from '../components/Console/ConversationMemoryDrawer';
 
+import { PERSONAS, DEFAULT_PERSONA_ID } from '../config/personas';
 import { extractAudioMetrics, createDefaultAudioData } from '../utils/AudioAnalyzer';
 import { sfx } from '../utils/sfxAudio';
 
@@ -31,12 +33,79 @@ export function VoiceAssistant() {
     isSpeaking,
   } = useVoiceState();
 
+  // Multi-Persona Theme & Voice Profile State
+  const [activePersonaId, setActivePersonaId] = useState(() => {
+    return localStorage.getItem('vora_persona_v1') || DEFAULT_PERSONA_ID;
+  });
+  const activePersona = PERSONAS[activePersonaId] || PERSONAS.JARVIS;
+
+  // Dynamic Event Log History (defined early so all callbacks can log)
+  const [systemLogs, setSystemLogs] = useState([
+    { message: 'VoiceForAll Initialized', status: 'OK' },
+    { message: 'Speech Recognition Engine Ready', status: 'OK' },
+    { message: 'Natural Language Processing Ready', status: 'OK' },
+    { message: 'Voice Synthesis Engine Ready', status: 'OK' },
+  ]);
+
+  const addLog = useCallback((message, status = 'OK') => {
+    setSystemLogs((prev) => [...prev.slice(-40), { message, status }]);
+  }, []);
+
   // Active command & device response tracking
   const [activeCommand, setActiveCommand] = useState(null);
   const [deviceResponse, setDeviceResponse] = useState(null);
 
   // Debug Diagnostics Drawer Toggle
   const [isDebugOpen, setIsDebugOpen] = useState(false);
+
+  // Conversation Memory Timeline Drawer State
+  const [isMemoryOpen, setIsMemoryOpen] = useState(false);
+  const [interactionHistory, setInteractionHistory] = useState(() => {
+    try {
+      const saved = localStorage.getItem('vora_interactions_v1');
+      return saved ? JSON.parse(saved) : [];
+    } catch (e) {
+      return [];
+    }
+  });
+
+  const recordInteraction = useCallback((entry) => {
+    setInteractionHistory((prev) => {
+      const updated = [
+        {
+          id: `int_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+          persona: activePersona?.name || 'J.A.R.V.I.S.',
+          ...entry,
+        },
+        ...prev.slice(0, 99),
+      ];
+      try {
+        localStorage.setItem('vora_interactions_v1', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+  }, [activePersona]);
+
+  const handleClearHistory = useCallback(() => {
+    setInteractionHistory([]);
+    try {
+      localStorage.removeItem('vora_interactions_v1');
+    } catch (e) {}
+    sfx.playConfirm();
+    addLog('Conversation memory cleared.', 'OK');
+  }, [addLog]);
+
+  const handleSelectPersona = useCallback((id) => {
+    if (PERSONAS[id]) {
+      setActivePersonaId(id);
+      try {
+        localStorage.setItem('vora_persona_v1', id);
+      } catch (e) {}
+      sfx.playConfirm();
+      addLog(`HUD Persona switched to ${PERSONAS[id].name}`, 'OK');
+    }
+  }, [addLog]);
 
   // System status checks
   const [isBackendOnline, setIsBackendOnline] = useState(true);
@@ -49,17 +118,6 @@ export function VoiceAssistant() {
     message: 'Connecting to device...',
   });
 
-  // Dynamic Event Log History
-  const [systemLogs, setSystemLogs] = useState([
-    { message: 'VoiceForAll Initialized', status: 'OK' },
-    { message: 'Speech Recognition Engine Ready', status: 'OK' },
-    { message: 'Natural Language Processing Ready', status: 'OK' },
-    { message: 'Voice Synthesis Engine Ready', status: 'OK' },
-  ]);
-
-  const addLog = useCallback((message, status = 'OK') => {
-    setSystemLogs((prev) => [...prev.slice(-40), { message, status }]);
-  }, []);
 
   // 15-Second Device Connection Window Logic
   const startConnectionCheck = useCallback(() => {
@@ -161,18 +219,18 @@ export function VoiceAssistant() {
   const visualState = isListening
     ? 'LISTENING'
     : isProcessing
-    ? 'PROCESSING'
-    : isSpeaking
-    ? 'RESPONDING'
-    : 'IDLE';
+      ? 'PROCESSING'
+      : isSpeaking
+        ? 'RESPONDING'
+        : 'IDLE';
 
   const statusText = isListening
     ? 'LISTENING...'
     : isProcessing
-    ? 'THINKING...'
-    : isSpeaking
-    ? 'SPEAKING...'
-    : 'READY TO LISTEN';
+      ? 'THINKING...'
+      : isSpeaking
+        ? 'SPEAKING...'
+        : 'READY TO LISTEN';
 
   // SFX Audio Mute State
   const [isSfxMuted, setIsSfxMuted] = useState(sfx.isMuted());
@@ -224,9 +282,19 @@ export function VoiceAssistant() {
             setDeviceResponse(result.device_response);
           }
 
+          recordInteraction({
+            isVoice: true,
+            question: result.transcription || 'Voice Query',
+            answer: result.answer || '',
+            command: result.command || null,
+          });
+
           setVoiceState(VOICE_STATES.ANSWERING);
           if (result.answer) {
-            speakText(result.answer, { rate: 1.05 });
+            speakText(result.answer, {
+              rate: activePersona?.voice?.rate || 1.05,
+              pitch: activePersona?.voice?.pitch || 1.0,
+            });
           }
         } else {
           sfx.playError();
@@ -244,7 +312,19 @@ export function VoiceAssistant() {
     }, 4500);
 
     return () => clearTimeout(recordTimer);
-  }, [cancelSpeech, setVoiceState, addLog, setProcessingStage, stopAndGetAudioBlob, setTranscription, setAnswer, setErrorMessage, speakText]);
+  }, [
+    cancelSpeech,
+    setVoiceState,
+    addLog,
+    setProcessingStage,
+    stopAndGetAudioBlob,
+    setTranscription,
+    setAnswer,
+    setErrorMessage,
+    speakText,
+    recordInteraction,
+    activePersona,
+  ]);
 
   // Handle Core Click Action
   const handleCoreClick = useCallback(() => {
@@ -300,9 +380,19 @@ export function VoiceAssistant() {
           setDeviceResponse(result.device_response);
         }
 
+        recordInteraction({
+          isVoice: false,
+          question: customText,
+          answer: result.answer || '',
+          command: result.command || null,
+        });
+
         setVoiceState(VOICE_STATES.ANSWERING);
         if (result.answer) {
-          speakText(result.answer, { rate: 1.05 });
+          speakText(result.answer, {
+            rate: activePersona?.voice?.rate || 1.05,
+            pitch: activePersona?.voice?.pitch || 1.0,
+          });
         }
       } else {
         sfx.playError();
@@ -317,7 +407,19 @@ export function VoiceAssistant() {
       addLog(`Error: ${err.message}`, 'FAILED');
       setVoiceState(VOICE_STATES.ERROR);
     }
-  }, [cancelSpeech, resetState, setVoiceState, setProcessingStage, addLog, setTranscription, setAnswer, setErrorMessage, speakText]);
+  }, [
+    cancelSpeech,
+    resetState,
+    setVoiceState,
+    setProcessingStage,
+    addLog,
+    setTranscription,
+    setAnswer,
+    setErrorMessage,
+    speakText,
+    recordInteraction,
+    activePersona,
+  ]);
 
   // Hands-Free Wake Word State
   const [isWakeWordEnabled, setIsWakeWordEnabled] = useState(true);
@@ -385,6 +487,11 @@ export function VoiceAssistant() {
         onToggleSfx={handleToggleSfx}
         isWakeWordEnabled={isWakeWordEnabled}
         onToggleWakeWord={handleToggleWakeWord}
+        activePersonaId={activePersonaId}
+        onSelectPersona={handleSelectPersona}
+        isMemoryOpen={isMemoryOpen}
+        onToggleMemory={() => setIsMemoryOpen((prev) => !prev)}
+        historyCount={interactionHistory.length}
         onRetryConnection={startConnectionCheck}
         onToggleDebug={() => setIsDebugOpen((prev) => !prev)}
         isDebugOpen={isDebugOpen}
@@ -396,6 +503,7 @@ export function VoiceAssistant() {
           visualState={visualState}
           statusText={statusText}
           audioData={audioData}
+          persona={activePersona}
           isListening={isListening}
           isProcessing={isProcessing}
           isSpeaking={isSpeaking}
@@ -409,7 +517,7 @@ export function VoiceAssistant() {
           isBackendOnline={isBackendOnline}
           onMicClick={handleCoreClick}
           onTextSubmit={handleTextQuerySubmit}
-          onReplayAudio={() => answer && speakText(answer)}
+          onReplayAudio={() => answer && speakText(answer, { rate: activePersona?.voice?.rate || 1.05, pitch: activePersona?.voice?.pitch || 1.0 })}
           onStopAudio={cancelSpeech}
           onDismissResponse={() => {
             setTranscription('');
@@ -435,6 +543,18 @@ export function VoiceAssistant() {
         logs={systemLogs}
         onRetryConnection={startConnectionCheck}
       />
+
+      {/* Slide-Over Conversation Memory & Interaction Timeline Drawer */}
+      <ConversationMemoryDrawer
+        isOpen={isMemoryOpen}
+        onClose={() => setIsMemoryOpen(false)}
+        interactions={interactionHistory}
+        onReplayAudio={(text) => speakText(text, { rate: activePersona?.voice?.rate || 1.05, pitch: activePersona?.voice?.pitch || 1.0 })}
+        onSelectQuery={(q) => handleTextQuerySubmit(q)}
+        onClearHistory={handleClearHistory}
+        activePersona={activePersona}
+      />
     </div>
   );
 }
+

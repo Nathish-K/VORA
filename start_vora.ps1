@@ -47,7 +47,9 @@ $backendProc = Start-Process -FilePath $PythonExec -ArgumentList "-m uvicorn app
 
 Write-Host "Starting React frontend on http://localhost:5173 ..." -ForegroundColor Yellow
 $frontendDir = Join-Path $ProjectRoot "frontend"
-$frontendProc = Start-Process -FilePath "cmd.exe" -ArgumentList "/c npm run dev" -WorkingDirectory $frontendDir -PassThru -NoNewWindow
+$npmExec = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source
+if (-not $npmExec) { $npmExec = "npm.cmd" }
+$frontendProc = Start-Process -FilePath $npmExec -ArgumentList "run dev" -WorkingDirectory $frontendDir -PassThru -NoNewWindow
 
 Start-Sleep -Seconds 3
 

@@ -113,7 +113,7 @@ export function useWakeWord({
       if (recognitionRef.current) {
         try {
           recognitionRef.current.abort();
-        } catch (e) {}
+        } catch (e) { }
       }
 
       const recognition = new SpeechRecognition();
@@ -167,7 +167,7 @@ export function useWakeWord({
     if (recognitionRef.current) {
       try {
         recognitionRef.current.abort();
-      } catch (e) {}
+      } catch (e) { }
       recognitionRef.current = null;
     }
     isRunningRef.current = false;

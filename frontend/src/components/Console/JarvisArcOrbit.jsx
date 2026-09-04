@@ -170,30 +170,29 @@ export function JarvisArcOrbit({
   const audioPulse = isListening
     ? 1 + amplitude * 0.12
     : isSpeaking
-    ? 1 + amplitude * 0.08
-    : 1;
+      ? 1 + amplitude * 0.08
+      : 1;
 
   const coreGlow = isListening
     ? '0 0 30px #00e5ff, 0 0 60px rgba(0, 229, 255, 0.6), inset 0 0 25px #00e5ff'
     : isProcessing
-    ? '0 0 35px #f59e0b, 0 0 65px rgba(245, 158, 11, 0.5), inset 0 0 25px #f59e0b'
-    : isSpeaking
-    ? '0 0 30px #34d399, 0 0 60px rgba(52, 211, 153, 0.5), inset 0 0 20px #34d399'
-    : '0 0 20px rgba(0, 229, 255, 0.5), inset 0 0 15px rgba(0, 229, 255, 0.3)';
+      ? '0 0 35px #f59e0b, 0 0 65px rgba(245, 158, 11, 0.5), inset 0 0 25px #f59e0b'
+      : isSpeaking
+        ? '0 0 30px #34d399, 0 0 60px rgba(52, 211, 153, 0.5), inset 0 0 20px #34d399'
+        : '0 0 20px rgba(0, 229, 255, 0.5), inset 0 0 15px rgba(0, 229, 255, 0.3)';
 
   return (
     <div className="relative flex items-center justify-center select-none my-2 p-2">
       {/* Background Ambient Holographic Glow */}
       <div
-        className={`absolute w-72 h-72 sm:w-96 sm:h-96 rounded-full blur-3xl pointer-events-none transition-all duration-700 ${
-          isListening
+        className={`absolute w-72 h-72 sm:w-96 sm:h-96 rounded-full blur-3xl pointer-events-none transition-all duration-700 ${isListening
             ? 'bg-cyan-500/25 scale-110'
             : isProcessing
-            ? 'bg-amber-500/20 scale-105'
-            : isSpeaking
-            ? 'bg-emerald-500/20 scale-105'
-            : 'bg-cyan-500/12 scale-100'
-        }`}
+              ? 'bg-amber-500/20 scale-105'
+              : isSpeaking
+                ? 'bg-emerald-500/20 scale-105'
+                : 'bg-cyan-500/12 scale-100'
+          }`}
       />
 
       {/* Main Interactive HUD Container */}
@@ -237,8 +236,8 @@ export function JarvisArcOrbit({
                   pin.isHighEnergy
                     ? '#00e5ff'
                     : isSpeaking
-                    ? '#34d399'
-                    : '#0284c7'
+                      ? '#34d399'
+                      : '#0284c7'
                 }
                 strokeWidth={pin.isHighEnergy ? '2.4' : '1.4'}
                 strokeOpacity={pin.isHighEnergy ? 0.95 : 0.45}
@@ -256,10 +255,10 @@ export function JarvisArcOrbit({
               isListening
                 ? '#00e5ff'
                 : isSpeaking
-                ? '#34d399'
-                : isProcessing
-                ? '#f59e0b'
-                : '#00e5ff'
+                  ? '#34d399'
+                  : isProcessing
+                    ? '#f59e0b'
+                    : '#00e5ff'
             }
             strokeWidth={isListening || isSpeaking ? '2.2' : '1.2'}
             strokeOpacity={isListening || isSpeaking ? 0.9 : 0.35}
@@ -393,8 +392,8 @@ export function JarvisArcOrbit({
                 const isLit = isListening
                   ? idx < 4 + Math.floor(amplitude * 14 + energy * 6)
                   : isSpeaking
-                  ? (idx + Math.floor(Date.now() / 180)) % 18 < 12
-                  : idx < 12;
+                    ? (idx + Math.floor(Date.now() / 180)) % 18 < 12
+                    : idx < 12;
                 return (
                   <line
                     key={bar.id}
@@ -518,15 +517,14 @@ export function JarvisArcOrbit({
             background:
               'radial-gradient(circle at center, #07223d 0%, #031224 60%, #010712 100%)',
             boxShadow: coreGlow,
-            border: `2px solid ${
-              isListening
+            border: `2px solid ${isListening
                 ? '#00e5ff'
                 : isProcessing
-                ? '#f59e0b'
-                : isSpeaking
-                ? '#34d399'
-                : '#00e5ff'
-            }`,
+                  ? '#f59e0b'
+                  : isSpeaking
+                    ? '#34d399'
+                    : '#00e5ff'
+              }`,
           }}
           aria-label={isListening ? 'Stop listening' : 'Start listening'}
         >
@@ -548,15 +546,14 @@ export function JarvisArcOrbit({
 
             {/* J.A.R.V.I.S Monospace Glowing Label */}
             <span
-              className={`font-mono font-bold tracking-[0.22em] text-xs sm:text-sm uppercase transition-colors ${
-                isListening
+              className={`font-mono font-bold tracking-[0.22em] text-xs sm:text-sm uppercase transition-colors ${isListening
                   ? 'text-cyan-200 drop-shadow-[0_0_10px_#00e5ff]'
                   : isProcessing
-                  ? 'text-amber-300 drop-shadow-[0_0_10px_#f59e0b]'
-                  : isSpeaking
-                  ? 'text-emerald-300 drop-shadow-[0_0_10px_#34d399]'
-                  : 'text-cyan-300 drop-shadow-[0_0_6px_#00e5ff]'
-              }`}
+                    ? 'text-amber-300 drop-shadow-[0_0_10px_#f59e0b]'
+                    : isSpeaking
+                      ? 'text-emerald-300 drop-shadow-[0_0_10px_#34d399]'
+                      : 'text-cyan-300 drop-shadow-[0_0_6px_#00e5ff]'
+                }`}
             >
               {systemName}
             </span>
@@ -566,10 +563,10 @@ export function JarvisArcOrbit({
               {isListening
                 ? 'LISTENING'
                 : isProcessing
-                ? 'COMPUTING'
-                : isSpeaking
-                ? 'TRANSMITTING'
-                : 'TAP TO ACTIVATE'}
+                  ? 'COMPUTING'
+                  : isSpeaking
+                    ? 'TRANSMITTING'
+                    : 'TAP TO ACTIVATE'}
             </span>
           </div>
         </motion.button>

@@ -117,6 +117,14 @@ class LocalHttpServer(context: Context, port: Int = 8080) : NanoHTTPD("0.0.0.0",
             val success = result.optBoolean("success", false)
             val httpStatus = if (success) Response.Status.OK else Response.Status.BAD_REQUEST
 
+            LiveCommandHub.post(
+                method = "POST",
+                endpoint = "/api/command",
+                action = json.optString("action", "COMMAND").uppercase(),
+                success = success,
+                detail = json.optString("app", json.optString("query", ""))
+            )
+
             createJsonResponse(httpStatus, result.toString(4))
         } catch (e: Exception) {
             Log.e(TAG, "[VoiceForAll] [HTTP] Command execution error: ${e.message}")
@@ -124,6 +132,13 @@ class LocalHttpServer(context: Context, port: Int = 8080) : NanoHTTPD("0.0.0.0",
                 put("success", false)
                 put("error", "Invalid JSON request")
             }
+            LiveCommandHub.post(
+                method = "POST",
+                endpoint = "/api/command",
+                action = "INVALID_COMMAND",
+                success = false,
+                detail = e.message ?: "Parsing error"
+            )
             createJsonResponse(Response.Status.BAD_REQUEST, errorJson.toString(4))
         }
     }
@@ -139,6 +154,14 @@ class LocalHttpServer(context: Context, port: Int = 8080) : NanoHTTPD("0.0.0.0",
             put("status", "online")
             put("server", "android")
         }
+
+        LiveCommandHub.post(
+            method = "GET",
+            endpoint = "/api/status",
+            action = "HEARTBEAT PING",
+            success = true,
+            detail = "Status query OK"
+        )
 
         Log.i(TAG, "[VoiceForAll] GET /api/status -> 200 OK")
         return createJsonResponse(Response.Status.OK, jsonResponse.toString(4))
@@ -178,6 +201,13 @@ class LocalHttpServer(context: Context, port: Int = 8080) : NanoHTTPD("0.0.0.0",
         }
 
         val httpStatus = if (result) Response.Status.OK else Response.Status.INTERNAL_ERROR
+        LiveCommandHub.post(
+            method = "POST",
+            endpoint = "/api/flashlight",
+            action = if (turnOn) "FLASHLIGHT ON" else "FLASHLIGHT OFF",
+            success = result,
+            detail = if (result) "Hardware toggled" else "Toggle failed"
+        )
         Log.i(TAG, "[VoiceForAll] [Flashlight] $action result: $result")
         return createJsonResponse(httpStatus, jsonResponse.toString(4))
     }
@@ -249,6 +279,14 @@ class LocalHttpServer(context: Context, port: Int = 8080) : NanoHTTPD("0.0.0.0",
                 result.error == "Application is not installed" -> Response.Status.NOT_FOUND
                 else -> Response.Status.INTERNAL_ERROR
             }
+
+            LiveCommandHub.post(
+                method = "POST",
+                endpoint = "/api/apps/open",
+                action = "LAUNCH ${appName.uppercase()}",
+                success = result.success,
+                detail = result.packageName ?: (result.error ?: "")
+            )
 
             Log.i(TAG, "[VoiceForAll] [AppController] Launch result for $appName: ${result.success}")
             createJsonResponse(httpStatus, responseJson.toString(4))

@@ -44,12 +44,12 @@ export function CentralConsole({
     isListening
       ? 'LISTENING...'
       : isProcessing
-      ? 'THINKING...'
-      : isSpeaking
-      ? 'SPEAKING...'
-      : errorMessage
-      ? 'ERROR'
-      : 'READY TO LISTEN';
+        ? 'THINKING...'
+        : isSpeaking
+          ? 'SPEAKING...'
+          : errorMessage
+            ? 'ERROR'
+            : 'READY TO LISTEN';
 
   return (
     <div className="relative flex flex-col items-center justify-center py-2 px-2 w-full max-w-6xl mx-auto select-none">
@@ -60,17 +60,16 @@ export function CentralConsole({
         </span>
         <div className="flex items-center gap-2 px-4 py-1 rounded-full bg-cyan-950/20 border border-cyan-500/25">
           <div
-            className={`w-1.5 h-1.5 rounded-full ${
-              isListening
+            className={`w-1.5 h-1.5 rounded-full ${isListening
                 ? 'bg-cyan-400 animate-ping shadow-[0_0_8px_#00e5ff]'
                 : isProcessing
-                ? 'bg-amber-400 animate-pulse'
-                : isSpeaking
-                ? 'bg-emerald-400 animate-pulse shadow-[0_0_6px_#34d399]'
-                : errorMessage
-                ? 'bg-rose-500'
-                : 'bg-cyan-400 shadow-[0_0_6px_#00e5ff]'
-            }`}
+                  ? 'bg-amber-400 animate-pulse'
+                  : isSpeaking
+                    ? 'bg-emerald-400 animate-pulse shadow-[0_0_6px_#34d399]'
+                    : errorMessage
+                      ? 'bg-rose-500'
+                      : 'bg-cyan-400 shadow-[0_0_6px_#00e5ff]'
+              }`}
           />
           <span className="text-xs font-mono font-bold tracking-widest text-cyan-300 uppercase">
             {displayStatus}
