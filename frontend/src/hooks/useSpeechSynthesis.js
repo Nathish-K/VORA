@@ -66,10 +66,12 @@ export function useSpeechSynthesis({ onStart, onEnd, onError } = {}) {
   }, []);
 
   const speakText = useCallback(
-    (text, { rate = 1.05, pitch = 1.0 } = {}) => {
+    (text, { rate = 1.05, pitch = 1.0, onStart: customOnStart, onEnd: customOnEnd } = {}) => {
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        if (customOnStart) customOnStart();
         if (onStart) onStart();
         setTimeout(() => {
+          if (customOnEnd) customOnEnd();
           if (onEnd) onEnd();
         }, 2500);
         return;
@@ -78,6 +80,7 @@ export function useSpeechSynthesis({ onStart, onEnd, onError } = {}) {
       window.speechSynthesis.cancel();
 
       if (!text || !text.trim()) {
+        if (customOnEnd) customOnEnd();
         if (onEnd) onEnd();
         return;
       }
@@ -92,13 +95,21 @@ export function useSpeechSynthesis({ onStart, onEnd, onError } = {}) {
       utterance.onstart = () => {
         setIsSpeaking(true);
         startSpeechPulse();
-        if (onStart) onStart();
+        if (customOnStart) {
+          customOnStart();
+        } else if (onStart) {
+          onStart();
+        }
       };
 
       utterance.onend = () => {
         setIsSpeaking(false);
         stopSpeechPulse();
-        if (onEnd) onEnd();
+        if (customOnEnd) {
+          customOnEnd();
+        } else if (onEnd) {
+          onEnd();
+        }
       };
 
       utterance.onerror = (event) => {
@@ -106,7 +117,11 @@ export function useSpeechSynthesis({ onStart, onEnd, onError } = {}) {
         setIsSpeaking(false);
         stopSpeechPulse();
         if (onError) onError(event);
-        if (onEnd) onEnd();
+        if (customOnEnd) {
+          customOnEnd();
+        } else if (onEnd) {
+          onEnd();
+        }
       };
 
       window.speechSynthesis.speak(utterance);

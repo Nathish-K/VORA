@@ -15,6 +15,9 @@ import time
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
+venv_site = PROJECT_ROOT / "venv" / "Lib" / "site-packages"
+if venv_site.exists() and str(venv_site) not in sys.path:
+    sys.path.insert(0, str(venv_site))
 
 from typing import Optional
 
@@ -148,6 +151,9 @@ async def text_qa_endpoint(payload: TextQueryRequest):
             elif action == "youtube_play":
                 query = command_res.get("query", "")
                 cmd_answer = f"Playing {query} on YouTube."
+            elif action == "call_contact":
+                contact = command_res.get("contact", "")
+                cmd_answer = f"Calling {contact}."
             else:
                 cmd_answer = f"Executed {action}."
         else:

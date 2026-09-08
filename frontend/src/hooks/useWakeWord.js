@@ -7,19 +7,31 @@ import { useState, useEffect, useRef, useCallback } from 'react';
  */
 
 const WAKE_WORDS = [
-  'jarvis',
   'hey jarvis',
   'hi jarvis',
   'ok jarvis',
   'hello jarvis',
+  'jarvis',
   'javis',
+  'hey javis',
   'jarves',
+  'jarvez',
+  'javas',
   'travis',
-  'vora',
+  'hey travis',
+  'service',
+  'hey service',
   'hey vora',
   'hi vora',
   'ok vora',
+  'hello vora',
+  'vora',
+  'flora',
+  'laura',
+  'bora',
   'voice for all',
+  'voice overall',
+  'voice of all',
 ];
 
 export function useWakeWord({
@@ -54,39 +66,47 @@ export function useWakeWord({
       if (isBusyRef.current || !isEnabledRef.current) return;
 
       const results = event.results;
-      let combinedTranscript = '';
+      const heardTranscripts = [];
 
       for (let i = event.resultIndex; i < results.length; i++) {
-        if (results[i] && results[i][0]) {
-          combinedTranscript += ' ' + results[i][0].transcript;
+        const item = results[i];
+        if (!item) continue;
+        for (let j = 0; j < item.length; j++) {
+          if (item[j]?.transcript) {
+            heardTranscripts.push(item[j].transcript.trim().toLowerCase());
+          }
         }
       }
 
-      const text = combinedTranscript.trim().toLowerCase();
-      if (!text) return;
+      if (heardTranscripts.length === 0) return;
 
-      setLastHeard(text);
-      console.log('[WakeWord Hearing]:', text);
+      const primaryText = heardTranscripts[0];
+      setLastHeard(primaryText);
+      console.log('[WakeWord Heard]:', primaryText, heardTranscripts);
 
-      // Check for any wake word match
-      for (const wake of WAKE_WORDS) {
-        const idx = text.indexOf(wake);
-        if (idx !== -1) {
-          console.log(`[WakeWord MATCHED]: "${wake}" in text "${text}"`);
-          if (onLog) onLog(`Wake phrase detected: "${wake}"`, 'ACTIVE');
+      // Check all heard transcripts / alternatives for wake words
+      for (const rawText of heardTranscripts) {
+        const cleanText = rawText.replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, ' ').replace(/\s+/g, ' ').trim();
+        
+        for (const wake of WAKE_WORDS) {
+          const idx = cleanText.indexOf(wake);
+          if (idx !== -1) {
+            console.log(`[WakeWord MATCHED]: "${wake}" in text "${rawText}"`);
+            if (onLog) onLog(`Wake phrase detected: "${wake}"`, 'ACTIVE');
 
-          // Extract any immediate trailing command (e.g. "hey jarvis turn on flashlight" -> "turn on flashlight")
-          const afterWake = text.substring(idx + wake.length).trim();
-          const immediateCommand = afterWake.length > 2 ? afterWake : null;
+            // Extract any immediate trailing command (e.g. "hey jarvis turn on flashlight" -> "turn on flashlight")
+            const afterWake = cleanText.substring(idx + wake.length).trim();
+            const immediateCommand = afterWake.length > 2 ? afterWake : null;
 
-          if (onWakeWordDetected) {
-            onWakeWordDetected({
-              wakeWord: wake,
-              fullTranscript: text,
-              immediateCommand,
-            });
+            if (onWakeWordDetected) {
+              onWakeWordDetected({
+                wakeWord: wake,
+                fullTranscript: rawText,
+                immediateCommand,
+              });
+            }
+            return;
           }
-          return;
         }
       }
     },
@@ -119,12 +139,12 @@ export function useWakeWord({
       const recognition = new SpeechRecognition();
       recognition.continuous = true;
       recognition.interimResults = true;
-      recognition.lang = 'en-US';
-      recognition.maxAlternatives = 3;
+      recognition.lang = navigator.language || 'en-US';
+      recognition.maxAlternatives = 5;
 
       recognition.onstart = () => {
         isRunningRef.current = true;
-        console.log('[WakeWord] 🎙️ Continuous wake-word listener is ACTIVE.');
+        console.log('[WakeWord] Continuous wake-word listener is ACTIVE.');
       };
 
       recognition.onresult = handleResult;

@@ -24,6 +24,7 @@ export function CentralConsole({
   deviceDetails = {},
   deviceConnectionState = 'CONNECTED',
   isBackendOnline = true,
+  isConversationActive = false,
   onMicClick,
   onTextSubmit,
   onReplayAudio,
@@ -42,14 +43,16 @@ export function CentralConsole({
   // Human-readable status mapping as requested
   const displayStatus =
     isListening
-      ? 'LISTENING...'
+      ? (isConversationActive ? 'LISTENING (CONTINUOUS)...' : 'LISTENING...')
       : isProcessing
         ? 'THINKING...'
         : isSpeaking
           ? 'SPEAKING...'
           : errorMessage
             ? 'ERROR'
-            : 'READY TO LISTEN';
+            : isConversationActive
+              ? 'SESSION ACTIVE (SAY "THANK YOU" TO EXIT)'
+              : 'READY TO LISTEN';
 
   return (
     <div className="relative flex flex-col items-center justify-center py-2 px-2 w-full max-w-6xl mx-auto select-none">
@@ -68,13 +71,22 @@ export function CentralConsole({
                     ? 'bg-emerald-400 animate-pulse shadow-[0_0_6px_#34d399]'
                     : errorMessage
                       ? 'bg-rose-500'
-                      : 'bg-cyan-400 shadow-[0_0_6px_#00e5ff]'
+                      : isConversationActive
+                        ? 'bg-amber-400 animate-pulse shadow-[0_0_6px_#fbbf24]'
+                        : 'bg-cyan-400 shadow-[0_0_6px_#00e5ff]'
               }`}
           />
           <span className="text-xs font-mono font-bold tracking-widest text-cyan-300 uppercase">
             {displayStatus}
           </span>
         </div>
+
+        {/* Active Conversation Session Indicator */}
+        {isConversationActive && (
+          <span className="text-[10px] font-mono tracking-wider text-amber-300 bg-amber-950/50 border border-amber-500/40 px-3 py-0.5 rounded-full uppercase shadow-[0_0_10px_rgba(251,191,36,0.2)]">
+            Continuous Conversation • Say "Thank you" to finish
+          </span>
+        )}
       </div>
 
       {/* Central Hero Stage with Flanking Telemetry HUD Cards */}

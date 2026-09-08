@@ -15,7 +15,12 @@ import numpy as np
 import scipy.io.wavfile as wavfile
 
 
+import sys
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+venv_site = PROJECT_ROOT / "venv" / "Lib" / "site-packages"
+if venv_site.exists() and str(venv_site) not in sys.path:
+    sys.path.insert(0, str(venv_site))
 TRANSCRIPTIONS_DIR = PROJECT_ROOT / "transcriptions"
 TRANSCRIPTIONS_DIR.mkdir(parents=True, exist_ok=True)
 

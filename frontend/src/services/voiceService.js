@@ -7,9 +7,22 @@
 
 export class VoiceService {
   constructor(config = {}) {
-    this.apiBaseUrl = config.apiBaseUrl || 'http://localhost:8000';
+    // Determine dynamic base URL:
+    // When running under Vite dev server (port 5173), using relative '' routes through the Vite /api proxy,
+    // avoiding IPv6 resolution timeouts and CORS issues across network interfaces.
+    let defaultBase = 'http://127.0.0.1:8000';
+    if (typeof window !== 'undefined') {
+      if (window.location.port === '5173') {
+        defaultBase = '';
+      } else if (window.location.hostname) {
+        defaultBase = `http://${window.location.hostname}:8000`;
+      }
+    }
+
+    this.apiBaseUrl = config.apiBaseUrl !== undefined ? config.apiBaseUrl : defaultBase;
     this.mockMode = false; // Default to LIVE Backend Mode
   }
+
 
   setMockMode(enabled) {
     this.mockMode = !!enabled;
@@ -152,7 +165,7 @@ export class VoiceService {
       // DO NOT silently fall back to fake mock data. Show the real error!
       return {
         success: false,
-        error: `Unable to connect to Voice For All backend (${this.apiBaseUrl}). Ensure the Python server is running.`,
+        error: `Unable to connect to Voice For All backend (${this.apiBaseUrl || (typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:8000')}). Ensure the Python server is running.`,
         requestId,
       };
     }

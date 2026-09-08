@@ -14,6 +14,30 @@ import { PERSONAS, DEFAULT_PERSONA_ID } from '../config/personas';
 import { extractAudioMetrics, createDefaultAudioData } from '../utils/AudioAnalyzer';
 import { sfx } from '../utils/sfxAudio';
 
+/**
+ * Detects thank-you and conversation exit intents
+ */
+export function isThankYouPhrase(raw) {
+  if (!raw || typeof raw !== 'string') return false;
+  const clean = raw
+    .toLowerCase()
+    .replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?"']/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!clean) return false;
+
+  const thankYouPatterns = [
+    /\b(?:thank\s+you|thanks|thx)\b/i,
+    /\b(?:that(?:'s|\s+is)\s+all)\b/i,
+    /\b(?:that(?:'s|\s+is)\s+it)\b/i,
+    /\b(?:good\s*bye|bye\s+bye|bye)\b/i,
+    /\b(?:stop\s+listening|go\s+to\s+sleep|sleep\s+now|stand\s*by)\b/i,
+  ];
+
+  return thankYouPatterns.some((pattern) => pattern.test(clean));
+}
+
 export function VoiceAssistant() {
   const {
     state,
@@ -32,6 +56,10 @@ export function VoiceAssistant() {
     isProcessing,
     isSpeaking,
   } = useVoiceState();
+
+  // Continuous Conversation Session State ("Hey Jarvis" opens session until "Thank you" exits)
+  const [isConversationActive, setIsConversationActive] = useState(false);
+  const isContinuousConversationRef = useRef(false);
 
   // Multi-Persona Theme & Voice Profile State
   const [activePersonaId, setActivePersonaId] = useState(() => {
@@ -240,8 +268,72 @@ export function VoiceAssistant() {
     addLog(`Sci-Fi SFX audio ${muted ? 'muted' : 'enabled'}.`, 'OK');
   }, [addLog]);
 
+  // Dynamic follow-up listening refs
+  const startListeningRef = useRef(null);
+  const followUpTimerRef = useRef(null);
+
+  const clearFollowUpTimer = useCallback(() => {
+    if (followUpTimerRef.current) {
+      clearTimeout(followUpTimerRef.current);
+      followUpTimerRef.current = null;
+    }
+  }, []);
+
+  // Graceful Farewell & Standby Exit on "Thank you"
+  const handleThankYouExit = useCallback(
+    (userText = 'Thank you') => {
+      clearFollowUpTimer();
+      cancelSpeech();
+      setIsConversationActive(false);
+      isContinuousConversationRef.current = false;
+
+      const farewell =
+        activePersona?.farewell ||
+        "You are most welcome, sir. Standing by whenever you need me.";
+
+      setTranscription(userText);
+      setAnswer(farewell);
+      setActiveCommand(null);
+      setDeviceResponse(null);
+      setVoiceState(VOICE_STATES.ANSWERING);
+      addLog(`User exit intent detected: "${userText}"`, 'ACTIVE');
+      addLog(`Assistant farewell: "${farewell}"`, 'OK');
+
+      recordInteraction({
+        isVoice: true,
+        question: userText,
+        answer: farewell,
+        command: null,
+      });
+
+      sfx.playDeactivate();
+
+      speakText(farewell, {
+        rate: activePersona?.voice?.rate || 1.05,
+        pitch: activePersona?.voice?.pitch || 1.0,
+        onEnd: () => {
+          resetState();
+          addLog('Continuous conversation ended. Wake-word listener standby.', 'OK');
+        },
+      });
+    },
+    [
+      clearFollowUpTimer,
+      cancelSpeech,
+      activePersona,
+      setTranscription,
+      setAnswer,
+      setVoiceState,
+      addLog,
+      recordInteraction,
+      speakText,
+      resetState,
+    ]
+  );
+
   // Handle Voice Recording Toggle Cycle
   const handleStartListening = useCallback(() => {
+    clearFollowUpTimer();
     cancelSpeech();
     sfx.stopProcessingHum();
     sfx.playActivate();
@@ -271,8 +363,16 @@ export function VoiceAssistant() {
         sfx.stopProcessingHum();
 
         if (result.success) {
+          const userTranscription = result.transcription || result.question || '';
+
+          // Intercept thank-you / conversation termination
+          if (isThankYouPhrase(userTranscription)) {
+            handleThankYouExit(userTranscription);
+            return;
+          }
+
           sfx.playConfirm();
-          setTranscription(result.transcription);
+          setTranscription(userTranscription);
           setAnswer(result.answer || '');
           if (result.command) {
             setActiveCommand(result.command);
@@ -284,7 +384,7 @@ export function VoiceAssistant() {
 
           recordInteraction({
             isVoice: true,
-            question: result.transcription || 'Voice Query',
+            question: userTranscription || 'Voice Query',
             answer: result.answer || '',
             command: result.command || null,
           });
@@ -294,6 +394,19 @@ export function VoiceAssistant() {
             speakText(result.answer, {
               rate: activePersona?.voice?.rate || 1.05,
               pitch: activePersona?.voice?.pitch || 1.0,
+              onEnd: () => {
+                // Automatically continue listening if conversation session is active!
+                if (isContinuousConversationRef.current) {
+                  clearFollowUpTimer();
+                  followUpTimerRef.current = setTimeout(() => {
+                    if (startListeningRef.current && isContinuousConversationRef.current) {
+                      startListeningRef.current();
+                    }
+                  }, 350);
+                } else {
+                  setVoiceState(VOICE_STATES.COMPLETE);
+                }
+              },
             });
           }
         } else {
@@ -301,6 +414,17 @@ export function VoiceAssistant() {
           setErrorMessage(result.error || 'Speech processing failed.');
           addLog(`Pipeline note: ${result.error}`, 'FAILED');
           setVoiceState(VOICE_STATES.ERROR);
+
+          // If in continuous conversation session, resume listening after a pause
+          if (isContinuousConversationRef.current) {
+            clearFollowUpTimer();
+            followUpTimerRef.current = setTimeout(() => {
+              if (startListeningRef.current && isContinuousConversationRef.current) {
+                setErrorMessage('');
+                startListeningRef.current();
+              }
+            }, 2500);
+          }
         }
       } catch (err) {
         sfx.stopProcessingHum();
@@ -313,6 +437,7 @@ export function VoiceAssistant() {
 
     return () => clearTimeout(recordTimer);
   }, [
+    clearFollowUpTimer,
     cancelSpeech,
     setVoiceState,
     addLog,
@@ -324,10 +449,16 @@ export function VoiceAssistant() {
     speakText,
     recordInteraction,
     activePersona,
+    handleThankYouExit,
   ]);
+
+  useEffect(() => {
+    startListeningRef.current = handleStartListening;
+  }, [handleStartListening]);
 
   // Handle Core Click Action
   const handleCoreClick = useCallback(() => {
+    clearFollowUpTimer();
     if (isListening) {
       setVoiceState(VOICE_STATES.PROCESSING);
       sfx.startProcessingHum();
@@ -336,90 +467,131 @@ export function VoiceAssistant() {
       cancelSpeech();
       sfx.stopProcessingHum();
       sfx.playDeactivate();
+      setIsConversationActive(false);
+      isContinuousConversationRef.current = false;
       setVoiceState(VOICE_STATES.COMPLETE);
     } else if (isIdle || state === VOICE_STATES.COMPLETE) {
+      setIsConversationActive(true);
+      isContinuousConversationRef.current = true;
       handleStartListening();
     } else {
       sfx.stopProcessingHum();
       sfx.playDeactivate();
+      setIsConversationActive(false);
+      isContinuousConversationRef.current = false;
       resetState();
     }
-  }, [isListening, isSpeaking, isIdle, state, setVoiceState, addLog, cancelSpeech, handleStartListening, resetState]);
+  }, [
+    clearFollowUpTimer,
+    isListening,
+    isSpeaking,
+    isIdle,
+    state,
+    setVoiceState,
+    addLog,
+    cancelSpeech,
+    handleStartListening,
+    resetState,
+  ]);
 
   // Handle Text Command Submission
-  const handleTextQuerySubmit = useCallback(async (customText) => {
-    cancelSpeech();
-    resetState();
-    setActiveCommand(null);
-    setDeviceResponse(null);
-    setVoiceState(VOICE_STATES.PROCESSING);
-    setProcessingStage('question_processing');
-    sfx.startProcessingHum();
-    addLog(`Text query: "${customText}"`, 'OK');
+  const handleTextQuerySubmit = useCallback(
+    async (customText) => {
+      clearFollowUpTimer();
+      cancelSpeech();
 
-    try {
-      const result = await defaultVoiceService.processVoiceQuery({
-        customText,
-        onStageUpdate: (stage, msg) => {
-          setProcessingStage(stage);
-          if (msg) addLog(msg, 'OK');
-        },
-      });
+      if (isThankYouPhrase(customText)) {
+        handleThankYouExit(customText);
+        return;
+      }
 
-      sfx.stopProcessingHum();
+      resetState();
+      setActiveCommand(null);
+      setDeviceResponse(null);
+      setVoiceState(VOICE_STATES.PROCESSING);
+      setProcessingStage('question_processing');
+      sfx.startProcessingHum();
+      addLog(`Text query: "${customText}"`, 'OK');
 
-      if (result.success) {
-        sfx.playConfirm();
-        setTranscription(result.transcription);
-        setAnswer(result.answer || '');
-        if (result.command) {
-          setActiveCommand(result.command);
-          addLog(`Command executed: ${result.command.action}`, 'OK');
-        }
-        if (result.device_response) {
-          setDeviceResponse(result.device_response);
-        }
-
-        recordInteraction({
-          isVoice: false,
-          question: customText,
-          answer: result.answer || '',
-          command: result.command || null,
+      try {
+        const result = await defaultVoiceService.processVoiceQuery({
+          customText,
+          onStageUpdate: (stage, msg) => {
+            setProcessingStage(stage);
+            if (msg) addLog(msg, 'OK');
+          },
         });
 
-        setVoiceState(VOICE_STATES.ANSWERING);
-        if (result.answer) {
-          speakText(result.answer, {
-            rate: activePersona?.voice?.rate || 1.05,
-            pitch: activePersona?.voice?.pitch || 1.0,
+        sfx.stopProcessingHum();
+
+        if (result.success) {
+          sfx.playConfirm();
+          setTranscription(result.transcription);
+          setAnswer(result.answer || '');
+          if (result.command) {
+            setActiveCommand(result.command);
+            addLog(`Command executed: ${result.command.action}`, 'OK');
+          }
+          if (result.device_response) {
+            setDeviceResponse(result.device_response);
+          }
+
+          recordInteraction({
+            isVoice: false,
+            question: customText,
+            answer: result.answer || '',
+            command: result.command || null,
           });
+
+          setVoiceState(VOICE_STATES.ANSWERING);
+          if (result.answer) {
+            speakText(result.answer, {
+              rate: activePersona?.voice?.rate || 1.05,
+              pitch: activePersona?.voice?.pitch || 1.0,
+              onEnd: () => {
+                if (isContinuousConversationRef.current) {
+                  clearFollowUpTimer();
+                  followUpTimerRef.current = setTimeout(() => {
+                    if (startListeningRef.current && isContinuousConversationRef.current) {
+                      startListeningRef.current();
+                    }
+                  }, 350);
+                } else {
+                  setVoiceState(VOICE_STATES.COMPLETE);
+                }
+              },
+            });
+          }
+        } else {
+          sfx.playError();
+          setErrorMessage(result.error || 'Failed to process query.');
+          addLog(`Error: ${result.error}`, 'FAILED');
+          setVoiceState(VOICE_STATES.ERROR);
         }
-      } else {
+      } catch (err) {
+        sfx.stopProcessingHum();
         sfx.playError();
-        setErrorMessage(result.error || 'Failed to process query.');
-        addLog(`Error: ${result.error}`, 'FAILED');
+        setErrorMessage(err.message || 'Pipeline processing failed.');
+        addLog(`Error: ${err.message}`, 'FAILED');
         setVoiceState(VOICE_STATES.ERROR);
       }
-    } catch (err) {
-      sfx.stopProcessingHum();
-      sfx.playError();
-      setErrorMessage(err.message || 'Pipeline processing failed.');
-      addLog(`Error: ${err.message}`, 'FAILED');
-      setVoiceState(VOICE_STATES.ERROR);
-    }
-  }, [
-    cancelSpeech,
-    resetState,
-    setVoiceState,
-    setProcessingStage,
-    addLog,
-    setTranscription,
-    setAnswer,
-    setErrorMessage,
-    speakText,
-    recordInteraction,
-    activePersona,
-  ]);
+    },
+    [
+      clearFollowUpTimer,
+      cancelSpeech,
+      resetState,
+      setVoiceState,
+      setProcessingStage,
+      addLog,
+      setTranscription,
+      setAnswer,
+      setErrorMessage,
+      speakText,
+      recordInteraction,
+      activePersona,
+      handleThankYouExit,
+    ]
+  );
 
   // Hands-Free Wake Word State
   const [isWakeWordEnabled, setIsWakeWordEnabled] = useState(true);
@@ -434,16 +606,67 @@ export function VoiceAssistant() {
   const handleWakeWordDetected = useCallback(
     ({ wakeWord, immediateCommand }) => {
       addLog(`Wake word detected: "${wakeWord}"`, 'ACTIVE');
+      clearFollowUpTimer();
+      cancelSpeech();
+
+      // Engage continuous conversation session!
+      setIsConversationActive(true);
+      isContinuousConversationRef.current = true;
+
       if (immediateCommand) {
+        if (isThankYouPhrase(immediateCommand)) {
+          handleThankYouExit(immediateCommand);
+          return;
+        }
         handleTextQuerySubmit(immediateCommand);
       } else {
-        handleStartListening();
+        sfx.playActivate();
+        const greeting = activePersona?.wakeGreeting || "JARVIS online, sir. What’s our next move?";
+        setTranscription(`Hey ${activePersona?.name || 'Jarvis'}`);
+        setAnswer(greeting);
+        setActiveCommand(null);
+        setDeviceResponse(null);
+        setVoiceState(VOICE_STATES.ANSWERING);
+        addLog(`Wake response: "${greeting}"`, 'OK');
+
+        recordInteraction({
+          isVoice: true,
+          question: `Hey ${activePersona?.name || 'Jarvis'}`,
+          answer: greeting,
+          command: null,
+        });
+
+        speakText(greeting, {
+          rate: activePersona?.voice?.rate || 1.05,
+          pitch: activePersona?.voice?.pitch || 1.0,
+          onEnd: () => {
+            // Automatically begin continuous listening right after Jarvis finishes greeting!
+            clearFollowUpTimer();
+            followUpTimerRef.current = setTimeout(() => {
+              if (startListeningRef.current) {
+                startListeningRef.current();
+              }
+            }, 350);
+          },
+        });
       }
     },
-    [addLog, handleTextQuerySubmit, handleStartListening]
+    [
+      clearFollowUpTimer,
+      cancelSpeech,
+      activePersona,
+      setTranscription,
+      setAnswer,
+      setVoiceState,
+      addLog,
+      recordInteraction,
+      speakText,
+      handleTextQuerySubmit,
+      handleThankYouExit,
+    ]
   );
 
-  useWakeWord({
+  const { isSupported: isWakeSupported } = useWakeWord({
     isEnabled: isWakeWordEnabled,
     isListening,
     isProcessing,
@@ -451,6 +674,12 @@ export function VoiceAssistant() {
     onWakeWordDetected: handleWakeWordDetected,
     onLog: addLog,
   });
+
+  useEffect(() => {
+    if (!isWakeSupported) {
+      addLog('Wake Word requires Google Chrome or MS Edge (SpeechRecognition API not available).', 'FAILED');
+    }
+  }, [isWakeSupported, addLog]);
 
   // Keyboard Shortcuts (Space for mic, Escape to stop)
   useEffect(() => {
@@ -461,7 +690,10 @@ export function VoiceAssistant() {
         e.preventDefault();
         handleCoreClick();
       } else if (e.key === 'Escape') {
+        clearFollowUpTimer();
         cancelSpeech();
+        setIsConversationActive(false);
+        isContinuousConversationRef.current = false;
         sfx.stopProcessingHum();
         sfx.playDeactivate();
         resetState();
@@ -470,7 +702,7 @@ export function VoiceAssistant() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleCoreClick, cancelSpeech, resetState]);
+  }, [handleCoreClick, cancelSpeech, resetState, clearFollowUpTimer]);
 
   return (
     <div className="relative w-screen h-screen flex flex-col justify-between overflow-hidden bg-[#000208] text-slate-100 scanlines vignette font-mono">
@@ -515,6 +747,7 @@ export function VoiceAssistant() {
           deviceDetails={deviceDetails}
           deviceConnectionState={deviceConnectionState}
           isBackendOnline={isBackendOnline}
+          isConversationActive={isConversationActive}
           onMicClick={handleCoreClick}
           onTextSubmit={handleTextQuerySubmit}
           onReplayAudio={() => answer && speakText(answer, { rate: activePersona?.voice?.rate || 1.05, pitch: activePersona?.voice?.pitch || 1.0 })}

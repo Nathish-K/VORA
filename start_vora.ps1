@@ -41,9 +41,23 @@ if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
 $npmVersion = & npm -v 2>&1
 Write-Host "[OK] npm detected: v$npmVersion" -ForegroundColor Green
 
+# 2. Kill any stale processes holding ports 8000 or 5173
+Write-Host "Checking for stale processes on ports 8000 / 5173..." -ForegroundColor Gray
+$pidsToKill = Get-NetTCPConnection -LocalPort 8000, 5173 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | Where-Object { $_ -and $_ -gt 4 -and $_ -ne $PID }
+if ($pidsToKill) {
+    foreach ($p in $pidsToKill) {
+        Write-Host "Freeing port process PID $p..." -ForegroundColor Yellow
+        try {
+            cmd.exe /c "taskkill /F /T /PID $p >nul 2>&1"
+            Stop-Process -Id $p -Force -ErrorAction SilentlyContinue
+        } catch { }
+    }
+    Start-Sleep -Seconds 1
+}
+
 Write-Host ""
 Write-Host "Starting FastAPI backend on http://localhost:8000 ..." -ForegroundColor Yellow
-$backendProc = Start-Process -FilePath $PythonExec -ArgumentList "-m uvicorn app.server:app --host 127.0.0.1 --port 8000" -WorkingDirectory $ProjectRoot -PassThru -NoNewWindow
+$backendProc = Start-Process -FilePath $PythonExec -ArgumentList "-m uvicorn app.server:app --host 0.0.0.0 --port 8000" -WorkingDirectory $ProjectRoot -PassThru -NoNewWindow
 
 Write-Host "Starting React frontend on http://localhost:5173 ..." -ForegroundColor Yellow
 $frontendDir = Join-Path $ProjectRoot "frontend"

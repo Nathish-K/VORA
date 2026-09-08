@@ -288,6 +288,9 @@ class VoiceQAPipeline:
                 elif action == "youtube_play":
                     query = command_res.get("query", "")
                     cmd_answer = f"Playing {query} on YouTube."
+                elif action == "call_contact":
+                    contact = command_res.get("contact", "")
+                    cmd_answer = f"Calling {contact}."
                 else:
                     cmd_answer = f"Executed {action}."
             else:

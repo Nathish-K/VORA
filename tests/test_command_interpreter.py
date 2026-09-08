@@ -128,15 +128,24 @@ class TestCommandInterpreterSuite:
         result = self.interpreter.interpret(None)
         assert result == {"type": "unknown", "text": ""}
 
-    # --- Group 6: Conversational Commands ---
-    def test_conversational_open_spotify(self) -> None:
-        result = self.interpreter.interpret("Can you open Spotify?")
-        assert result == {"type": "command", "action": "open_app", "app": "spotify"}
+    # --- Group 7: Call Contact ---
+    def test_call_mom(self) -> None:
+        result = self.interpreter.interpret("Call Mom")
+        assert result == {"type": "command", "action": "call_contact", "contact": "mom"}
 
-    def test_conversational_turn_on_flashlight(self) -> None:
-        result = self.interpreter.interpret("Could you turn on the flashlight?")
-        assert result == {"type": "command", "action": "flashlight_on"}
+    def test_call_john_doe(self) -> None:
+        result = self.interpreter.interpret("Call John Doe")
+        assert result == {"type": "command", "action": "call_contact", "contact": "john doe"}
 
-    def test_conversational_launch_youtube_for_me(self) -> None:
-        result = self.interpreter.interpret("Please launch YouTube for me")
-        assert result == {"type": "command", "action": "open_app", "app": "youtube"}
+    def test_make_a_call_to_alice(self) -> None:
+        result = self.interpreter.interpret("Please make a phone call to Alice")
+        assert result == {"type": "command", "action": "call_contact", "contact": "alice"}
+
+    def test_dial_phone_number(self) -> None:
+        result = self.interpreter.interpret("Dial +1234567890")
+        assert result == {"type": "command", "action": "call_contact", "contact": "+1234567890"}
+
+    def test_phone_bob_please(self) -> None:
+        result = self.interpreter.interpret("Phone Bob please")
+        assert result == {"type": "command", "action": "call_contact", "contact": "bob"}
+

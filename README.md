@@ -93,11 +93,14 @@
 4. **LLM Synthesis**: Calls Google Gemini API (`gemini-3.5-flash-lite`) to generate concise answers.
 5. **Response Delivery**: Text and audio feedback returned to CLI or React Web HUD.
 
-### 💻 Workflow 3: Real-Time Cyberpunk Web Interface Flow
-1. **Browser Recording**: User clicks Record on the React UI.
-2. **WebSocket Stream**: Audio buffer streamed to FastAPI backend.
-3. **Canvas Visualization**: Real-time RMS energy visualizer and spectrogram render audio frequencies.
-4. **HUD Update**: Real-time status cards update with transcription, intent classification, and LLM output.
+### 💻 Workflow 3: Autonomous J.A.R.V.I.S. HUD & Continuous Voice Conversation Loop
+1. **Hands-Free Wake Word**: User says *"Hey Jarvis"* (or *"Hey Vora"*) detected via Web Speech API in background standby.
+2. **Autonomous Greeting & Session Activation**: Jarvis responds with wake greeting and activates a continuous conversational session (`isConversationActive = true`).
+3. **Auto-Mic Engagement**: 350ms after the greeting finishes, the microphone automatically opens without touching any buttons.
+4. **Real-Time Visuals**: Web Audio API drives the multi-ring J.A.R.V.I.S. Arc Reactor Orbit and Canvas FFT spectrum visualizer.
+5. **Continuous Follow-Up Loop**: After delivering each answer/device action, Jarvis automatically resumes listening for the next query.
+6. **Graceful "Thank You" Exit**: Saying *"Thank you"*, *"Thanks Jarvis"*, or *"That's all"* triggers a polite persona farewell and gracefully returns the system to idle standby.
+7. **Reverse Proxy Routing**: Vite dev server proxies `/api/*` directly to `127.0.0.1:8000`, eliminating CORS, Private Network Access blocks, and Windows IPv6 DNS timeouts.
 
 ### 📱 Workflow 4: Autonomous Android Foreground Service & Network Lifecycle
 1. **Service Startup**: `MainActivity` starts `VoiceForAllService` using `ContextCompat.startForegroundService()`.

@@ -27,9 +27,10 @@ logger = logging.getLogger(__name__)
 
 # Default Android HTTP server endpoint
 DEFAULT_ANDROID_BASE_URL: str = os.getenv(
-    "ANDROID_BASE_URL", "http://192.168.137.208:8080"
+    "ANDROID_BASE_URL", "http://192.168.137.207:8080"
 )
-DEFAULT_TIMEOUT_SECONDS: float = 5.0
+DEFAULT_TIMEOUT_SECONDS: float = 15.0
+
 
 
 class DeviceClient:

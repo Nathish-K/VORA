@@ -12,6 +12,8 @@ export const PERSONAS = {
     id: 'JARVIS',
     name: 'J.A.R.V.I.S.',
     tagline: 'Stark Tactical AI',
+    wakeGreeting: 'JARVIS online, sir. What’s our next move?',
+    farewell: "You are most welcome, sir. Standing by whenever you need me.",
     voice: {
       rate: 1.05,
       pitch: 0.95,
@@ -32,6 +34,8 @@ export const PERSONAS = {
     id: 'FRIDAY',
     name: 'F.R.I.D.A.Y.',
     tagline: 'Adaptive Defense AI',
+    wakeGreeting: 'FRIDAY online, boss. Ready for orders.',
+    farewell: "Always a pleasure, boss. Going on standby.",
     voice: {
       rate: 1.1,
       pitch: 1.15,
@@ -52,6 +56,8 @@ export const PERSONAS = {
     id: 'EDITH',
     name: 'E.D.I.T.H.',
     tagline: 'Orbital Defense Network',
+    wakeGreeting: 'EDITH online. Systems nominal, awaiting commands.',
+    farewell: "Acknowledged. Standing by for future commands.",
     voice: {
       rate: 1.0,
       pitch: 1.0,

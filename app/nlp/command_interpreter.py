@@ -183,6 +183,11 @@ class CommandInterpreter:
                     "action": "flashlight_on",
                 }
 
+        # Check Call Contact command (call_contact)
+        call_match = self._match_call_contact(norm)
+        if call_match is not None:
+            return call_match
+
         # Check Search / Media Play commands (google_search, spotify_play, youtube_play)
         search_media_match = self._match_search_or_play(norm)
         if search_media_match is not None:
@@ -196,6 +201,32 @@ class CommandInterpreter:
                 "action": "open_app",
                 "app": app_match,
             }
+
+        return None
+
+    def _match_call_contact(self, norm_text: str) -> Optional[Dict[str, Any]]:
+        """
+        Determines if normalized text represents a call contact command
+        (call_contact).
+        """
+        stripped = norm_text
+        stripped = re.sub(self._CONVERSATIONAL_PREFIXES, "", stripped, flags=re.IGNORECASE).strip()
+        stripped = re.sub(self._CONVERSATIONAL_SUFFIXES, "", stripped, flags=re.IGNORECASE).strip()
+
+        if not stripped:
+            return None
+
+        # 1. "make a (phone) call to <contact>" / "place a call to <contact>"
+        m = re.search(r"^(?:make|place)\s+(?:a\s+)?(?:phone\s+)?call\s+to\s+(.+)$", stripped, re.IGNORECASE)
+        if m and m.group(1).strip():
+            return {"type": "command", "action": "call_contact", "contact": m.group(1).strip()}
+
+        # 2. "call <contact>" or "phone <contact>" or "dial <contact>"
+        m = re.search(r"^(?:call|phone|dial)\s+(.+)$", stripped, re.IGNORECASE)
+        if m and m.group(1).strip():
+            contact = m.group(1).strip()
+            if not contact.startswith("off "):
+                return {"type": "command", "action": "call_contact", "contact": contact}
 
         return None
 

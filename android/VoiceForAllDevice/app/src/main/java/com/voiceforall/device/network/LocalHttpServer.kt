@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import com.voiceforall.device.device.AppController
+import com.voiceforall.device.device.CallController
 import com.voiceforall.device.device.CommandRouter
 import com.voiceforall.device.device.FlashlightController
 import com.voiceforall.device.device.SearchController
@@ -26,7 +27,8 @@ class LocalHttpServer(context: Context, port: Int = 8080) : NanoHTTPD("0.0.0.0",
     private val flashlightController = FlashlightController(context)
     private val appController = AppController(context)
     private val searchController = SearchController(context)
-    private val commandRouter = CommandRouter(appController, flashlightController, searchController)
+    private val callController = CallController(context)
+    private val commandRouter = CommandRouter(appController, flashlightController, searchController, callController)
 
     private val deviceModel = if (Build.MODEL.contains("Redmi", ignoreCase = true) || Build.MODEL.contains("K50", ignoreCase = true)) {
         "Redmi K50i"

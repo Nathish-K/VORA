@@ -10,7 +10,8 @@ import org.json.JSONObject
 class CommandRouter(
     private val appController: AppController,
     private val flashlightController: FlashlightController,
-    private val searchController: SearchController
+    private val searchController: SearchController,
+    private val callController: CallController
 ) {
 
     private val TAG = "VoiceForAll"
@@ -42,6 +43,7 @@ class CommandRouter(
             "google_search" -> handleSearchCommand(action, commandJson) { searchController.searchGoogle(it) }
             "youtube_play" -> handleSearchCommand(action, commandJson) { searchController.playYouTube(it) }
             "open_app" -> handleOpenApp(commandJson)
+            "call_contact" -> handleCallContact(commandJson)
             else -> {
                 Log.w(TAG, "VoiceForAll: Unknown command: $action")
                 JSONObject().apply {
@@ -152,6 +154,39 @@ class CommandRouter(
                 }
                 Log.w(TAG, "VoiceForAll: Command failed to launch app '$appName'")
             }
+        }
+    }
+
+    /**
+     * Routes the 'call_contact' action to CallController.
+     */
+    private fun handleCallContact(commandJson: JSONObject): JSONObject {
+        val contact = when {
+            commandJson.has("contact") -> commandJson.optString("contact").trim()
+            commandJson.has("query") -> commandJson.optString("query").trim()
+            else -> ""
+        }
+
+        if (contact.isEmpty()) {
+            Log.w(TAG, "VoiceForAll: call_contact missing 'contact' field")
+            return JSONObject().apply {
+                put("success", false)
+                put("action", "call_contact")
+                put("message", "Missing contact field")
+            }
+        }
+
+        Log.i(TAG, "VoiceForAll: Executing call_contact for '$contact'")
+        val result = callController.callContact(contact)
+
+        return JSONObject().apply {
+            put("success", result.success)
+            put("action", "call_contact")
+            put("contact", contact)
+            if (result.phoneNumber != null) {
+                put("phone_number", result.phoneNumber)
+            }
+            put("message", result.message)
         }
     }
 }

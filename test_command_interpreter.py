@@ -68,7 +68,14 @@ def run_standalone_tests() -> int:
         ("Spotify Play", "Play Believer on Spotify", {"type": "command", "action": "spotify_play", "query": "believer"}),
         ("YouTube Play", "Play Python tutorial on YouTube", {"type": "command", "action": "youtube_play", "query": "python tutorial"}),
 
-        # Group 7: Conversational Commands
+        # Group 7: Call Contact Commands
+        ("Call Mom", "Call Mom", {"type": "command", "action": "call_contact", "contact": "mom"}),
+        ("Call John Doe", "Call John Doe", {"type": "command", "action": "call_contact", "contact": "john doe"}),
+        ("Phone call to Alice", "Please make a phone call to Alice", {"type": "command", "action": "call_contact", "contact": "alice"}),
+        ("Dial Number", "Dial +1234567890", {"type": "command", "action": "call_contact", "contact": "+1234567890"}),
+        ("Phone Bob please", "Phone Bob please", {"type": "command", "action": "call_contact", "contact": "bob"}),
+
+        # Group 8: Conversational Commands
         ("Conversational command (Can you open Spotify?)", "Can you open Spotify?", {"type": "command", "action": "open_app", "app": "spotify"}),
         ("Conversational command (Could you turn on the flashlight?)", "Could you turn on the flashlight?", {"type": "command", "action": "flashlight_on"}),
         ("Conversational command (Please launch YouTube for me)", "Please launch YouTube for me", {"type": "command", "action": "open_app", "app": "youtube"}),
@@ -243,18 +250,26 @@ class TestCommandInterpreter:
         result = self.interpreter.interpret(None)
         assert result == {"type": "unknown", "text": ""}
 
-    # --- Group 6: Conversational Commands ---
-    def test_conversational_open_spotify(self) -> None:
-        result = self.interpreter.interpret("Can you open Spotify?")
-        assert result == {"type": "command", "action": "open_app", "app": "spotify"}
+    # --- Group 7: Call Contact ---
+    def test_call_mom(self) -> None:
+        result = self.interpreter.interpret("Call Mom")
+        assert result == {"type": "command", "action": "call_contact", "contact": "mom"}
 
-    def test_conversational_turn_on_flashlight(self) -> None:
-        result = self.interpreter.interpret("Could you turn on the flashlight?")
-        assert result == {"type": "command", "action": "flashlight_on"}
+    def test_call_john_doe(self) -> None:
+        result = self.interpreter.interpret("Call John Doe")
+        assert result == {"type": "command", "action": "call_contact", "contact": "john doe"}
 
-    def test_conversational_launch_youtube_for_me(self) -> None:
-        result = self.interpreter.interpret("Please launch YouTube for me")
-        assert result == {"type": "command", "action": "open_app", "app": "youtube"}
+    def test_make_a_call_to_alice(self) -> None:
+        result = self.interpreter.interpret("Please make a phone call to Alice")
+        assert result == {"type": "command", "action": "call_contact", "contact": "alice"}
+
+    def test_dial_phone_number(self) -> None:
+        result = self.interpreter.interpret("Dial +1234567890")
+        assert result == {"type": "command", "action": "call_contact", "contact": "+1234567890"}
+
+    def test_phone_bob_please(self) -> None:
+        result = self.interpreter.interpret("Phone Bob please")
+        assert result == {"type": "command", "action": "call_contact", "contact": "bob"}
 
 
 if __name__ == "__main__":
